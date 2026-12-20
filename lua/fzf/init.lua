@@ -22,7 +22,6 @@ end
 --- @field source? string|string[]
 --- @field options? string[]
 --- @field height? number fraction of the editor height, 0 to 1
---- @field title? string
 --- @field sink? fun(entry: string)
 --- @field sinklist? fun(entries: string[])
 
@@ -35,12 +34,11 @@ M.open = function(opts)
   end
 
   local height = opts.height or 0.5
-  local editor_height = vim.o.lines - 1
-  local border_height = 2
+  local grid_height = vim.o.lines - vim.o.cmdheight
 
   --- @param lines integer
   local window_height = function(lines)
-    return math.floor(lines * height - border_height)
+    return math.max(1, math.floor(lines * height))
   end
 
   local sink_temp = vim.fn.tempname()
@@ -50,12 +48,16 @@ M.open = function(opts)
   vim.bo[term_bufnr].bufhidden = "delete"
   local term_winnr = vim.api.nvim_open_win(term_bufnr, true, {
     relative = "editor",
-    row = editor_height,
+    anchor = "SW",
+    row = grid_height,
     col = 0,
     width = vim.o.columns,
-    height = window_height(editor_height),
-    border = "single",
-    title = opts.title or "fzf",
+    height = window_height(grid_height),
+  })
+
+  vim.api.nvim_exec_autocmds("User", {
+    pattern = "FzfOpen",
+    data = { winnr = term_winnr, bufnr = term_bufnr },
   })
 
   vim.api.nvim_create_autocmd("VimResized", {
@@ -65,7 +67,7 @@ M.open = function(opts)
         return
       end
 
-      local resized_height = vim.o.lines - 1
+      local resized_height = vim.o.lines - vim.o.cmdheight
       vim.api.nvim_win_set_config(term_winnr, {
         relative = "editor",
         row = resized_height,

@@ -12,7 +12,6 @@ A Neovim plugin that runs `fzf` in a floating terminal window over a source of e
 require("fzf").open {
   source = { "one", "two" },
   height = 0.5,
-  title = "Example",
   sink = function(entry)
     vim.notify(entry)
   end,
@@ -30,7 +29,6 @@ This plugin defines no `<Plug>` mappings yet.
 --- @field source? string|string[]
 --- @field options? string[]
 --- @field height? number fraction of the editor height, 0 to 1
---- @field title? string
 --- @field sink? fun(entry: string)
 --- @field sinklist? fun(entries: string[])
 
@@ -40,4 +38,4 @@ M.open = function(opts)
 
 ## Autocommand events
 
-This plugin does not emit any autocommand events.
+- `FzfOpen`: emitted after the picker window opens, with `data = { winnr, bufnr }`, so the user can restyle the window (border, title, etc.).

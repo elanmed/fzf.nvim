@@ -7,7 +7,6 @@ Features ...................................................... |fzf-features|
 Example config .......................................... |fzf-example-config|
 Plug remaps ................................................ |fzf-plug-remaps|
 API ................................................................ |fzf-api|
-`require("fzf").open(opts)` .................. |fzf-require("fzf").open(opts)|
 Autocommand events .................................. |fzf-autocommand-events|
 
 ==============================================================================
@@ -22,11 +21,7 @@ entries and hands the chosen entries to a sink.
 FEATURES                                                        *fzf-features*
 
 
-- `open(opts)` runs `fzf` over a shell-command or in-process source in a
-  bottom-anchored floating window at a fraction of the editor height, resizing
-  with the editor
-- `:checkhealth fzf` reports the `fzf`, `rg` and `bat` binaries
-- Zero Lua dependencies
+- TODO
 
 ------------------------------------------------------------------------------
 EXAMPLE CONFIG                                            *fzf-example-config*
@@ -36,7 +31,6 @@ EXAMPLE CONFIG                                            *fzf-example-config*
     require("fzf").open {
       source = { "one", "two" },
       height = 0.5,
-      title = "Example",
       sink = function(entry)
         vim.notify(entry)
       end,
@@ -54,24 +48,23 @@ This plugin defines no `<Plug>` mappings yet.
 API                                                                  *fzf-api*
 
 
-
-                                                                              
-`REQUIRE("FZF").OPEN(OPTS)`                    *fzf-require("fzf").open(opts)*
-
-Opens a bottom-anchored floating terminal window running `fzf` over
-`opts.source`: a shell command string or an in-process list of entries.
-`opts.options` are extra fzf flags passed as raw shell strings. `opts.height`
-is a fraction of the editor height from `0` to `1` (default `0.5`),
-`opts.title` sets the window title, and the chosen entries go to `opts.sink`
-(one entry) or `opts.sinklist` (all entries). An abort or empty selection does
-nothing; a missing `fzf` binary warns and opens no window.
-
+>lua
+    --- @class FzfOpenOpts
+    --- @field source? string|string[]
+    --- @field options? string[]
+    --- @field height? number fraction of the editor height, 0 to 1
+    --- @field sink? fun(entry: string)
+    --- @field sinklist? fun(entries: string[])
+    
+    --- @param opts FzfOpenOpts
+    M.open = function(opts)
+<
 
 ------------------------------------------------------------------------------
 AUTOCOMMAND EVENTS                                    *fzf-autocommand-events*
 
 
-This plugin does not emit any autocommand events.
-
+- `FzfOpen`: emitted after the picker window opens, with `data = { winnr,
+  bufnr }`, so the user can restyle the window (border, title, etc.).
 
 vim:tw=78:ts=8:ft=help:norl:

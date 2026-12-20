@@ -16,26 +16,29 @@ local test_helpers = require "tests._helpers"
 --- @field source? string|string[]
 --- @field options? string[]
 --- @field height? number
---- @field title? string
 --- @field sink_mode "none"|"sink"|"sinklist"
 
 --- @class OpenRecordingOpts
 --- @field source? string|string[]
 --- @field options? string[]
 --- @field height? number
---- @field title? string
 --- @field sink? fun(entry: string)
 --- @field sinklist? fun(entries: string[])
 
 --- @class FloatWindowConfig
 --- @field relative string
+--- @field anchor string
 --- @field row integer
 --- @field col integer
 --- @field width integer
 --- @field height integer
---- @field border string[]
---- @field title string[][]
+--- @field border string|string[]
+--- @field title? string[][]
 --- @field buftype string
+
+--- @class FloatWindowIds
+--- @field winnr integer
+--- @field bufnr integer
 
 local fake
 
@@ -91,6 +94,18 @@ local function release_fzf()
   vim.fn.writefile({}, fake.release_file)
 end
 
+local function configure_on_open()
+  _G.open_events = {}
+  vim.api.nvim_create_autocmd("User", {
+    pattern = "FzfOpen",
+    --- @param ev any
+    callback = function(ev)
+      table.insert(_G.open_events, ev.data)
+      vim.api.nvim_win_set_config(ev.data.winnr, { border = "single", title = "Marks" })
+    end,
+  })
+end
+
 --- @param open_opts OpenFixtureOpts
 local function open_with_recording_sinks(open_opts)
   _G.sink_calls = {}
@@ -109,7 +124,6 @@ local function open_with_recording_sinks(open_opts)
     source = open_opts.source,
     options = open_opts.options,
     height = open_opts.height,
-    title = open_opts.title,
   }
   if open_opts.sink_mode == "sink" then
     opts.sink = sink
@@ -133,6 +147,7 @@ local function float_window_config()
   local config = vim.api.nvim_win_get_config(float_wins[1])
   return {
     relative = config.relative,
+    anchor = config.anchor,
     row = config.row,
     col = config.col,
     width = config.width,
@@ -141,6 +156,19 @@ local function float_window_config()
     title = config.title,
     buftype = vim.bo[vim.api.nvim_win_get_buf(float_wins[1])].buftype,
   }
+end
+
+--- @return FloatWindowIds|false
+local function float_window_ids()
+  --- @param win integer
+  local float_wins = vim.tbl_filter(function(win)
+    return vim.api.nvim_win_get_config(win).relative ~= ""
+  end, vim.api.nvim_list_wins())
+  if #float_wins == 0 then
+    return false
+  end
+
+  return { winnr = float_wins[1], bufnr = vim.api.nvim_win_get_buf(float_wins[1]) }
 end
 
 local T = new_set {
@@ -166,22 +194,21 @@ local T = new_set {
 
 T["open()"] = new_set()
 
-T["open()"]["opens a bottom-anchored window with half the editor height, title and terminal buffer"] = function()
+T["open()"]["opens a bottom-anchored window at half the editor height with a terminal buffer"] = function()
   child.lua_func(open_with_recording_sinks, {
     source = { "alpha" },
     height = 0.5,
-    title = "Marks",
     sink_mode = "none",
   })
 
   MiniTest.expect.equality(child.lua_func(float_window_config), {
     relative = "editor",
+    anchor = "SW",
     row = 49,
     col = 0,
     width = 120,
-    height = 22,
-    border = { "┌", "─", "┐", "│", "┘", "─", "└", "│" },
-    title = { { "Marks" } },
+    height = 24,
+    border = "none",
     buftype = "terminal",
   })
 end
@@ -190,18 +217,17 @@ T["open()"]["opens the window at the full editor height"] = function()
   child.lua_func(open_with_recording_sinks, {
     source = { "alpha" },
     height = 1,
-    title = "Marks",
     sink_mode = "none",
   })
 
   MiniTest.expect.equality(child.lua_func(float_window_config), {
     relative = "editor",
+    anchor = "SW",
     row = 49,
     col = 0,
     width = 120,
-    height = 47,
-    border = { "┌", "─", "┐", "│", "┘", "─", "└", "│" },
-    title = { { "Marks" } },
+    height = 49,
+    border = "none",
     buftype = "terminal",
   })
 end
@@ -210,7 +236,6 @@ T["open()"]["resizes the window to the new editor size on VimResized"] = functio
   child.lua_func(open_with_recording_sinks, {
     source = { "alpha" },
     height = 0.5,
-    title = "Marks",
     sink_mode = "none",
   })
 
@@ -219,12 +244,54 @@ T["open()"]["resizes the window to the new editor size on VimResized"] = functio
 
   MiniTest.expect.equality(child.lua_func(float_window_config), {
     relative = "editor",
+    anchor = "SW",
     row = 59,
     col = 0,
     width = 130,
-    height = 27,
+    height = 29,
+    border = "none",
+    buftype = "terminal",
+  })
+end
+
+T["open()"]["exposes the window and buffer in the FzfOpen user event"] = function()
+  child.lua_func(configure_on_open)
+  child.lua_func(open_with_recording_sinks, {
+    source = { "alpha" },
+    height = 0.5,
+    sink_mode = "none",
+  })
+
+  MiniTest.expect.equality(child.lua_func(float_window_config), {
+    relative = "editor",
+    anchor = "SW",
+    row = 49,
+    col = 0,
+    width = 120,
+    height = 24,
     border = { "┌", "─", "┐", "│", "┘", "─", "└", "│" },
     title = { { "Marks" } },
+    buftype = "terminal",
+  })
+  MiniTest.expect.equality(child.lua_get "_G.open_events", { child.lua_func(float_window_ids) })
+end
+
+T["open()"]["ends above the command line when cmdheight is larger"] = function()
+  child.o.cmdheight = 2
+  child.lua_func(open_with_recording_sinks, {
+    source = { "alpha" },
+    height = 0.5,
+    sink_mode = "none",
+  })
+
+  MiniTest.expect.equality(child.lua_func(float_window_config), {
+    relative = "editor",
+    anchor = "SW",
+    row = 48,
+    col = 0,
+    width = 120,
+    height = 24,
+    border = "none",
     buftype = "terminal",
   })
 end
@@ -235,7 +302,6 @@ T["open()"]["hands the chosen entry to sink"] = function()
   child.lua_func(open_with_recording_sinks, {
     source = { "alpha", "beta" },
     height = 0.5,
-    title = "Marks",
     sink_mode = "sink",
   })
 
@@ -255,7 +321,6 @@ T["open()"]["hands all chosen entries to sinklist"] = function()
   child.lua_func(open_with_recording_sinks, {
     source = { "alpha", "beta" },
     height = 0.5,
-    title = "Marks",
     sink_mode = "sinklist",
   })
 
@@ -270,7 +335,6 @@ T["open()"]["aborts silently when nothing is chosen"] = function()
   child.lua_func(open_with_recording_sinks, {
     source = { "alpha" },
     height = 0.5,
-    title = "Marks",
     sink_mode = "sinklist",
   })
 
@@ -286,7 +350,6 @@ T["open()"]["warns and opens no window when fzf is missing"] = function()
   child.lua_func(open_with_recording_sinks, {
     source = { "alpha" },
     height = 0.5,
-    title = "Marks",
     sink_mode = "sink",
   })
 
@@ -303,7 +366,6 @@ T["open()"]["passes caller options to fzf"] = function()
     source = { "alpha" },
     options = { "--multi", "--bind='tab:select+up'" },
     height = 0.5,
-    title = "Marks",
     sink_mode = "sink",
   })
 
@@ -319,7 +381,6 @@ T["open()"]["feeds a shell-command source to fzf"] = function()
   child.lua_func(open_with_recording_sinks, {
     source = "printf 'from shell\\n'",
     height = 0.5,
-    title = "Marks",
     sink_mode = "sink",
   })
 

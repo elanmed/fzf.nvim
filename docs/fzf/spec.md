@@ -60,7 +60,7 @@ A plugin, `fzf.nvim`, exposing those pickers as plain Lua functions anyone can c
 
 ## Testing Decisions
 
-- A good test asserts observable behavior: window configuration and title, buffer contents, sink dispatch, notifications, quickfix contents, cursor position — never internal calls.
+- A good test asserts observable behavior: window configuration, the open user event, buffer contents, sink dispatch, notifications, quickfix contents, cursor position — never internal calls.
 - Boundaries are stubbed: the fzf process, the script spawn, the notify function, the binary checks. A fake `fzf` executable on the test `PATH` drives the whole source→sink pipeline deterministically, so script spawning, quoting and sink dispatch are covered end to end without fzf's TUI.
 - Pure helpers (option building, entry parsing, sink formatting) are tested in-process; anything touching buffers, windows, options or autocommands runs in a child Neovim, restarted per case.
 - Tests mirror the single source file; `make test`, `make lint` and `make format` must pass on every ticket.

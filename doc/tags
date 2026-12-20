@@ -4,6 +4,5 @@ fzf-example-config	fzf.txt	/*fzf-example-config*
 fzf-features	fzf.txt	/*fzf-features*
 fzf-fzf.nvim	fzf.txt	/*fzf-fzf.nvim*
 fzf-plug-remaps	fzf.txt	/*fzf-plug-remaps*
-fzf-require("fzf").open(opts)	fzf.txt	/*fzf-require("fzf").open(opts)*
 fzf-table-of-contents	fzf.txt	/*fzf-table-of-contents*
 fzf.txt	fzf.txt	/*fzf.txt*
