@@ -1,7 +1,7 @@
 # 02: Baseline benchmark of the current picker implementation
 
 Type: task
-Status: open
+Status: claimed
 Blocked by: None (can start immediately)
 
 ## Question

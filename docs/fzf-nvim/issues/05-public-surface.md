@@ -1,7 +1,7 @@
 # 05: Public surface: functions, Plug maps, commands, config schema
 
 Type: grilling
-Status: open
+Status: resolved
 Blocked by: None (can start immediately)
 
 ## Question
@@ -11,3 +11,14 @@ Settle the exact names and shapes the spec will publish:
 - Functions exported from `require("fzf")` — one per picker (`marks()`, `buffers()`, `registers()`, `cmd_history()`, `git_status()`, `quickfix_list()`, `quickfix_stack()`, `lines()`, `replay()`, `rg(opts)`), plus `setup()` and whatever installs the `vim.ui.select` override.
 - `<Plug>` map names and user command names (or whether commands exist at all).
 - The `vim.g["fzf-nvim"]` schema: default fzf flags, height defaults, per-picker overrides, `rg` flags, and how `rg`'s several config-keyed variants (`<leader>a`, `zi`, `o`, `zo`) are expressed as `rg(opts)` calls.
+
+## Answer
+
+No global config and no `setup()`: every picker is a plain function taking an opts table the caller composes.
+
+- **Functions** exported from `require("fzf")`: `open(opts)` (the core: `{ source, options, height, sink, sinklist }`), `marks()`, `buffers()`, `registers()`, `command_history()`, `git_status()`, `quickfix_list()`, `quickfix_stack()`, `buffer_lines()`, `rg(opts)`, `replay()`, `ui_select(items, opts, on_choice)`.
+- **Options**: no `vim.g["fzf-nvim"]` table. A picker's opts table (`options` = extra fzf flags, `height` = `"half" | "full"`) merges over that picker's own defaults; users compose the tables themselves.
+- **`<Plug>` maps**: one per picker, `<Plug>(fzf-marks)`, `<Plug>(fzf-buffers)`, ... defined in `plugin/fzf.lua`, which defines nothing else and runs no setup.
+- **No user command**: no `:Fzf`.
+- **`vim.ui.select`**: an ordinary exported function; the user assigns `vim.ui.select = require("fzf").ui_select`.
+- **Naming calls**: `buffer_lines` (not bare `lines`), `git_status` (it reads `git status --short`, not a diff), `command_history` (not `cmd_history`).

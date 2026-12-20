@@ -25,6 +25,12 @@ A spec at `docs/fzf-nvim/spec.md` for turning the user's `lua/feature_complete/s
 
 ## Decisions so far
 
+- [Failure modes and notifications](issues/06-failure-modes-and-notifications.md): lazy `executable` checks for `fzf`/`rg` (WARN, no window); Esc and empty selections silent; script failure ERROR with stderr excerpt; replay-with-nothing WARN; one `[fzf-nvim]: ` notify helper.
+- [Flag composition and shell quoting](issues/04-flag-composition-and-quoting.md): flags are plain concatenation (defaults, picker flags, caller's last); one shell string to `jobstart`; the plugin escapes what it builds, caller `options` stay raw shell.
+- [Entry format contract between source and sink](issues/03-entry-format-contract.md): `|` stays the delimiter (default), content sanitized at the source (delimiter and newlines, `¬` internal), one shared `parse` helper by field index; `delimiter` is a per-call opt; scripts get servername as `arg[1]` and per-call config as a JSON blob in the last arg.
+- [Public surface: functions, Plug maps, commands, config schema](issues/05-public-surface.md): plain functions per picker plus `open(opts)`, `replay()`, `ui_select`; no `setup()`, no `vim.g` config, no `:Fzf` command; each picker takes an opts table merged over its own defaults; `plugin/fzf.lua` only defines `<Plug>(fzf-*)` maps.
+- [Headless script shipping and RPC patterns in plugins](issues/01-headless-scripts-and-rpc-patterns.md): parent resolves its scripts with `nvim_get_runtime_file()` and passes the path; child dials home over the socket (`$NVIM`/servername survives `jobstart { term = true }`); a fresh `nvim -l` child is ~5 ms, `-u NONE`/`-i NONE`/`--headless` are redundant under `-l` while `--clean` costs ~4 ms; amortise by inlining in-process sources, then a parent-driven persistent worker.
+
 ## Not yet specified
 
 - New pickers beyond the ported set: which ones, which land first, and whether any change the picker model. (Fog: the set of names is not settled.)
