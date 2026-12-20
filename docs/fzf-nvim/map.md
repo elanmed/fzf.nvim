@@ -25,6 +25,8 @@ A spec at `docs/fzf-nvim/spec.md` for turning the user's `lua/feature_complete/s
 
 ## Decisions so far
 
+- **Actions are the user's** (decided, no ticket): the plugin ships no action model. It exports `script(path)` — the resolved `nvim --headless -l <path> <servername> '<json>'` command string — which the user drops into their own `--bind=...` or source, choosing the keybinding and field refs themselves. Paths only: plugin-shipped scripts stay internal behind their own resolver, and a plain shell string is just an entry in `options` (`--bind='shift-tab:down+deselect'`), not a `script()` input.
+- **Follow-up pickers, no new infra** (decided, no tickets): the spec carries these past the ported set, one picker per implementation ticket, each buildable on the ported infra — Files (`git ls-files` + untracked, `bat` preview), Help tags, Keymaps, Colorschemes, Diagnostics (`vim.diagnostic.get`, `bat` preview), Jumplist, Changelist, Oldfiles, Search history, Messages.
 - `vim.ui.select` ports as-is (no ticket): honours `opts.prompt` and `opts.format_item`, ignores `kind`, calls `on_choice(nil)` on abort — the spec documents that contract as the decision.
 - [Failure modes and notifications](issues/06-failure-modes-and-notifications.md): lazy `executable` checks for `fzf`/`rg` (WARN, no window); Esc and empty selections silent; script failure ERROR with stderr excerpt; replay-with-nothing WARN; one `[fzf-nvim]: ` notify helper.
 - [Flag composition and shell quoting](issues/04-flag-composition-and-quoting.md): flags are plain concatenation (defaults, picker flags, caller's last); one shell string to `jobstart`; the plugin escapes what it builds, caller `options` stay raw shell.
@@ -34,7 +36,7 @@ A spec at `docs/fzf-nvim/spec.md` for turning the user's `lua/feature_complete/s
 
 ## Not yet specified
 
-- New pickers beyond the ported set: which ones, which land first, and whether any change the picker model. (Fog: the set of names is not settled.)
+- Pickers that would need a new source kind or sink: LSP symbols/references, git commits/branches/stash, windows, commands. Not ruled out, just not specifiable on the ported infra.
 
 ## Out of scope
 

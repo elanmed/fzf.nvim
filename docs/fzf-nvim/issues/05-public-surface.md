@@ -16,7 +16,7 @@ Settle the exact names and shapes the spec will publish:
 
 No global config and no `setup()`: every picker is a plain function taking an opts table the caller composes.
 
-- **Functions** exported from `require("fzf")`: `open(opts)` (the core: `{ source, options, height, sink, sinklist }`), `marks()`, `buffers()`, `registers()`, `command_history()`, `git_status()`, `quickfix_list()`, `quickfix_stack()`, `buffer_lines()`, `rg(opts)`, `replay()`, `ui_select(items, opts, on_choice)`.
+- **Functions** exported from `require("fzf")`: `open(opts)` (the core: `{ source, options, height, sink, sinklist }`), `marks()`, `buffers()`, `registers()`, `command_history()`, `git_status()`, `quickfix_list()`, `quickfix_stack()`, `buffer_lines()`, `rg(opts)`, `replay()`, `ui_select(items, opts, on_choice)`, `script(path)` (the resolved script command string; see the map's actions decision).
 - **Options**: no `vim.g["fzf-nvim"]` table. A picker's opts table (`options` = extra fzf flags, `height` = `"half" | "full"`) merges over that picker's own defaults; users compose the tables themselves.
 - **`<Plug>` maps**: one per picker, `<Plug>(fzf-marks)`, `<Plug>(fzf-buffers)`, ... defined in `plugin/fzf.lua`, which defines nothing else and runs no setup.
 - **No user command**: no `:Fzf`.
