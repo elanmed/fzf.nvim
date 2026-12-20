@@ -25,6 +25,11 @@ A spec at `docs/fzf-nvim/spec.md` for turning the user's `lua/feature_complete/s
 
 ## Decisions so far
 
+- **`:checkhealth fzf`**: the spec includes `lua/fzf/health.lua` reporting the dependency binaries (`fzf`, `rg`, `bat`) — present/absent and version — alongside the lazy start-time checks.
+- **`bat` is a checked dependency**: pickers whose previews shell out to `bat` check `vim.fn.executable("bat")` at start and WARN; the picker still opens, previews just fail in-window. Preview commands stay hardcoded.
+- **Docs and CI**: docs per picker (README section, vimdoc via `make docs`), all local — no CI workflow.
+- **Config cutover**: one swipe at the end. The dotfiles keep `shell_plugins/fzf.lua` (and its `fzf_scripts/`) until every ported picker is in; the final implementation ticket deletes the module and rebinds the keymaps and `vim.ui.select` to `require("fzf").*`.
+- **Module name**: `fzf` — `require("fzf")`, `<Plug>(fzf-marks)` etc.; no `fzf-nvim` alias.
 - **Actions are the user's** (decided, no ticket): the plugin ships no action model. It exports `script(path)` — the resolved `nvim --headless -l <path> <servername> '<json>'` command string — which the user drops into their own `--bind=...` or source, choosing the keybinding and field refs themselves. Paths only: plugin-shipped scripts stay internal behind their own resolver, and a plain shell string is just an entry in `options` (`--bind='shift-tab:down+deselect'`), not a `script()` input.
 - **Follow-up pickers, no new infra** (decided, no tickets): the spec carries these past the ported set, one picker per implementation ticket, each buildable on the ported infra — Files (`git ls-files` + untracked, `bat` preview), Help tags, Keymaps, Colorschemes, Diagnostics (`vim.diagnostic.get`, `bat` preview), Jumplist, Changelist, Oldfiles, Search history, Messages.
 - `vim.ui.select` ports as-is (no ticket): honours `opts.prompt` and `opts.format_item`, ignores `kind`, calls `on_choice(nil)` on abort — the spec documents that contract as the decision.
