@@ -46,7 +46,7 @@ A plugin, `fzf.nvim`, exposing those pickers as plain Lua functions anyone can c
 
 - **Shape**: a single-file Lua plugin whose module is `fzf`; headless scripts ship as runtime files; a `health` module backs `:checkhealth fzf`.
 - **Surface**: exported functions — `open(opts)` (the core), one function per picker (`marks`, `buffers`, `registers`, `command_history`, `git_status`, `quickfix_list`, `quickfix_stack`, `buffer_lines`, `rg(opts)`, `replay`), `ui_select(items, opts, on_choice)`, and `script(path)`. No `setup()`, no global config table, no user commands. `<Plug>(fzf-*)` maps are defined at load for each picker.
-- **Options**: every picker takes an opts table (`options`, `height`) concatenated over that picker's own defaults — defaults, then picker flags, then caller flags last. Caller `options` are raw shell strings; the plugin escapes only what it builds.
+- **Options**: every picker takes an opts table (`options`, `height` as a fraction `0`–`1` of the editor height) carrying the picker flags then the caller's flags last; the plugin ships no default fzf flags. Caller `options` are raw shell strings; the plugin escapes only what it builds.
 - **Core infrastructure (kept)**: a bottom-anchored floating window with a terminal buffer running `fzf` via `jobstart`, resized on `VimResized`; the chosen lines go to `sink` (one entry) or `sinklist` (many); replay state is remembered between calls.
 - **Script bridge**: the parent resolves its shipped scripts with `nvim_get_runtime_file()` and passes the absolute path; a child is `nvim -l <script> <servername> '<json>'` — `arg[1]` is the servername, per-call config travels as a JSON blob in the last argument. Children dial the parent over the socket; `script(path)` exposes the same command string for user-supplied paths (paths only — shipped scripts stay internal).
 - **Entry format**: entries are single-character-delimited lines (default `|`), content sanitized at the source (delimiter and newlines collapsed to an internal placeholder), parsed by field index through one shared helper. `delimiter` is a per-call option threaded into the script, the fzf flag and the parser.
@@ -73,5 +73,5 @@ A plugin, `fzf.nvim`, exposing those pickers as plain Lua functions anyone can c
 
 ## Further Notes
 
-- Prior decisions and their reasoning live in the map at `docs/fzf-nvim/map.md`, each linking the ticket that holds its detail.
-- The research on headless-script invocation and startup cost is in `docs/fzf-nvim/research/headless-scripts-and-rpc-patterns.md`.
+- Prior decisions and their reasoning live in the map at `docs/fzf/map.md`, each linking the ticket that holds its detail.
+- The research on headless-script invocation and startup cost is in `docs/fzf/research/headless-scripts-and-rpc-patterns.md`.

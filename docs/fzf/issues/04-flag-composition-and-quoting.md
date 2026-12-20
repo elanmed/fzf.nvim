@@ -12,6 +12,6 @@ Decide how default flags, per-picker flags, and user-configured flags compose (o
 
 ## Answer
 
-- **Composition is plain concatenation**: plugin defaults, then the picker's own flags, then the caller's `options` last. fzf's own semantics settle conflicts (scalar last-wins, `--bind` accumulates); the caller composes its own table.
+- **Composition is plain concatenation**: the picker's own flags, then the caller's `options` last; the plugin ships no default fzf flags. fzf's own semantics settle conflicts (scalar last-wins, `--bind` accumulates); the caller composes its own table.
 - **One shell string**, as today: `jobstart` gets `[source |] fzf <flags> > <sink_temp>`.
 - **The plugin escapes what it builds** (list sources, queries, paths); **caller-supplied `options` stay raw shell strings** by design, documented as such. No argv split for in-process sources, no escaping of caller flags.

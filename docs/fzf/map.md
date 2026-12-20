@@ -2,7 +2,7 @@
 
 ## Destination
 
-A spec at `docs/fzf-nvim/spec.md` for turning the user's `lua/feature_complete/shell_plugins/fzf.lua` (819 lines, in the dotfiles at `/root/.dotfiles/neovim/.config/nvim/`) from a config module into the `fzf.nvim` plugin: what is copied, what is reworked, and why — ready for `/to-tickets`.
+A spec at `docs/fzf/spec.md` for turning the user's `lua/feature_complete/shell_plugins/fzf.lua` (819 lines, in the dotfiles at `/root/.dotfiles/neovim/.config/nvim/`) from a config module into the `fzf.nvim` plugin: what is copied, what is reworked, and why — ready for `/to-tickets`.
 
 ## Notes
 
@@ -27,7 +27,7 @@ A spec at `docs/fzf-nvim/spec.md` for turning the user's `lua/feature_complete/s
 
 - [Perf fix for the headless script spawn](issues/07-script-spawn-perf-fix.md): flag cleanup only — spawn scripts as plain `nvim -l <script> <servername> '<json>'`, no `--clean`/`-u NONE`/`-i NONE`/`--headless`; no worker, no extra inlining.
 - [Baseline benchmark of the current picker implementation](issues/02-baseline-benchmark.md): every picker's open-to-first-paint is ~20 ms median (±1 ms) — script-backed, inline and shell sources alike — so the cost is fixed overhead (fzf start + terminal paint), not source spawn; floor ~5 ms. Harness at `~/.config/nvim/scripts/benchmark_pickers.lua`.
-- **Spec and build tickets published**: `docs/fzf-nvim/spec.md` holds the plan; implementation tickets 08-31 in `issues/` are tracer bullets — core + test harness (08), script bridge (09), one ticket per ported picker (10-18), replay (19), `ui_select` (20), one ticket per follow-up picker (21-30), cut-over last (31). The perf ticket is still to come, from ticket 02.
+- **Spec and build tickets published**: `docs/fzf/spec.md` holds the plan; implementation tickets 08-31 in `issues/` are tracer bullets — core + test harness (08), script bridge (09), one ticket per ported picker (10-18), replay (19), `ui_select` (20), one ticket per follow-up picker (21-30), cut-over last (31). The perf ticket is still to come, from ticket 02.
 - **`:checkhealth fzf`**: the spec includes `lua/fzf/health.lua` reporting the dependency binaries (`fzf`, `rg`, `bat`) — present/absent and version — alongside the lazy start-time checks.
 - **`bat` is a checked dependency**: pickers whose previews shell out to `bat` check `vim.fn.executable("bat")` at start and WARN; the picker still opens, previews just fail in-window. Preview commands stay hardcoded.
 - **Docs and CI**: docs per picker (README section, vimdoc via `make docs`), all local — no CI workflow.
@@ -37,7 +37,7 @@ A spec at `docs/fzf-nvim/spec.md` for turning the user's `lua/feature_complete/s
 - **Follow-up pickers, no new infra** (decided, no tickets): the spec carries these past the ported set, one picker per implementation ticket, each buildable on the ported infra — Files (`git ls-files` + untracked, `bat` preview), Help tags, Keymaps, Colorschemes, Diagnostics (`vim.diagnostic.get`, `bat` preview), Jumplist, Changelist, Oldfiles, Search history, Messages.
 - `vim.ui.select` ports as-is (no ticket): honours `opts.prompt` and `opts.format_item`, ignores `kind`, calls `on_choice(nil)` on abort — the spec documents that contract as the decision.
 - [Failure modes and notifications](issues/06-failure-modes-and-notifications.md): lazy `executable` checks for `fzf`/`rg` (WARN, no window); Esc and empty selections silent; script failure ERROR with stderr excerpt; replay-with-nothing WARN; one `[fzf-nvim]: ` notify helper.
-- [Flag composition and shell quoting](issues/04-flag-composition-and-quoting.md): flags are plain concatenation (defaults, picker flags, caller's last); one shell string to `jobstart`; the plugin escapes what it builds, caller `options` stay raw shell.
+- [Flag composition and shell quoting](issues/04-flag-composition-and-quoting.md): flags are plain concatenation (picker flags, caller's last; no plugin defaults); one shell string to `jobstart`; the plugin escapes what it builds, caller `options` stay raw shell.
 - [Entry format contract between source and sink](issues/03-entry-format-contract.md): `|` stays the delimiter (default), content sanitized at the source (delimiter and newlines, `¬` internal), one shared `parse` helper by field index; `delimiter` is a per-call opt; scripts get servername as `arg[1]` and per-call config as a JSON blob in the last arg.
 - [Public surface: functions, Plug maps, commands, config schema](issues/05-public-surface.md): plain functions per picker plus `open(opts)`, `replay()`, `ui_select`; no `setup()`, no `vim.g` config, no `:Fzf` command; each picker takes an opts table merged over its own defaults; `plugin/fzf.lua` only defines `<Plug>(fzf-*)` maps.
 - [Headless script shipping and RPC patterns in plugins](issues/01-headless-scripts-and-rpc-patterns.md): parent resolves its scripts with `nvim_get_runtime_file()` and passes the path; child dials home over the socket (`$NVIM`/servername survives `jobstart { term = true }`); a fresh `nvim -l` child is ~5 ms, `-u NONE`/`-i NONE`/`--headless` are redundant under `-l` while `--clean` costs ~4 ms; amortise by inlining in-process sources, then a parent-driven persistent worker.
