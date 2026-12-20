@@ -2,6 +2,14 @@
 
 See the Makefile for the available development, test, lint, format, documentation, and deploy targets. After making changes, run `make deploy` before considering the work complete.
 
+## Coding conventions
+
+- Native APIs only, zero Lua dependencies.
+- Plain string helpers only (`vim.split`, `vim.trim`, `vim.fs`): no regexes, no Lua pattern matching.
+- Async over blocking: use `vim.async` with `vim.uv`/`vim.system` for filesystem, process and executable checks. Keep `vim.fn` for non-blocking helpers with no native equivalent (`tempname`, `shellescape`, `jobstart`). After an `await`, `vim.async.sleep(0)` back to the main loop before calling Neovim APIs or sinks. Mark functions that call `vim.async.await` with `--- @async`; helpers that spawn and return a task (`vim.async.run(...)`) stay plain.
+- Type all functions and fields with LuaLS annotations; `make lint` passes at Warning level.
+- Write comments only when asked.
+
 ## Agent skills
 
 ### Issue tracker

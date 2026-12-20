@@ -201,7 +201,9 @@ T["open()"]["opens a bottom-anchored window at half the editor height with a ter
     sink_mode = "none",
   })
 
-  MiniTest.expect.equality(child.lua_func(float_window_config), {
+  test_helpers.expect_eventually(function()
+    return child.lua_func(float_window_config)
+  end, {
     relative = "editor",
     anchor = "SW",
     row = 49,
@@ -220,7 +222,9 @@ T["open()"]["opens the window at the full editor height"] = function()
     sink_mode = "none",
   })
 
-  MiniTest.expect.equality(child.lua_func(float_window_config), {
+  test_helpers.expect_eventually(function()
+    return child.lua_func(float_window_config)
+  end, {
     relative = "editor",
     anchor = "SW",
     row = 49,
@@ -242,7 +246,9 @@ T["open()"]["resizes the window to the new editor size on VimResized"] = functio
   child.o.lines = 60
   child.o.columns = 130
 
-  MiniTest.expect.equality(child.lua_func(float_window_config), {
+  test_helpers.expect_eventually(function()
+    return child.lua_func(float_window_config)
+  end, {
     relative = "editor",
     anchor = "SW",
     row = 59,
@@ -262,7 +268,9 @@ T["open()"]["exposes the window and buffer in the FzfOpen user event"] = functio
     sink_mode = "none",
   })
 
-  MiniTest.expect.equality(child.lua_func(float_window_config), {
+  test_helpers.expect_eventually(function()
+    return child.lua_func(float_window_config)
+  end, {
     relative = "editor",
     anchor = "SW",
     row = 49,
@@ -284,7 +292,9 @@ T["open()"]["ends above the command line when cmdheight is larger"] = function()
     sink_mode = "none",
   })
 
-  MiniTest.expect.equality(child.lua_func(float_window_config), {
+  test_helpers.expect_eventually(function()
+    return child.lua_func(float_window_config)
+  end, {
     relative = "editor",
     anchor = "SW",
     row = 48,
@@ -331,13 +341,16 @@ T["open()"]["hands all chosen entries to sinklist"] = function()
 end
 
 T["open()"]["aborts silently when nothing is chosen"] = function()
-  release_fzf()
   child.lua_func(open_with_recording_sinks, {
     source = { "alpha" },
     height = 0.5,
     sink_mode = "sinklist",
   })
 
+  test_helpers.expect_eventually(function()
+    return child.lua_func(float_window_config) ~= false
+  end, true)
+  release_fzf()
   test_helpers.expect_eventually(function()
     return child.lua_func(float_window_config)
   end, false)
@@ -353,7 +366,9 @@ T["open()"]["warns and opens no window when fzf is missing"] = function()
     sink_mode = "sink",
   })
 
-  MiniTest.expect.equality(test_helpers.get_calls(child, "notifications"), {
+  test_helpers.expect_eventually(function()
+    return test_helpers.get_calls(child, "notifications")
+  end, {
     { name = "notify", args = { "[fzf-nvim]: fzf binary not found", vim.log.levels.WARN } },
   })
   MiniTest.expect.equality(child.lua_func(float_window_config), false)

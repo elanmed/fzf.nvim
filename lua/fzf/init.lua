@@ -7,15 +7,83 @@ local notify = function(level, msg, ...)
   vim.notify(("[fzf-nvim]: " .. msg):format(...), level)
 end
 
+--- @param callback fun(...: any): any
+--- @return fun(...: any): nil
+local cb_async = function(callback)
+  return function(...)
+    local arguments = { ... }
+    vim.async
+      .run(function()
+        return callback(unpack(arguments))
+      end)
+      :raise_on_error()
+  end
+end
+
+local ensure_main_loop = function()
+  vim.async.sleep(0)
+end
+
+--- @async
 --- @param binary string
 --- @return boolean
-local binary_available = function(binary)
-  if vim.fn.executable(binary) ~= 1 then
-    notify(vim.log.levels.WARN, "%s binary not found", binary)
-    return false
+local executable = function(binary)
+  local dirs = vim.split(vim.env.PATH or "", ":", { plain = true, trimempty = true })
+  for _, dir in ipairs(dirs) do
+    local access_err, accessible = vim.async.await(function(callback)
+      vim.uv.fs_access(vim.fs.joinpath(dir, binary), vim.uv.constants.X_OK, callback)
+    end)
+    if access_err == nil and accessible then
+      return true
+    end
   end
 
-  return true
+  return false
+end
+
+--- @param path string
+--- @return vim.async.Task<string?, string[]?>
+local read_lines = function(path)
+  --- @return string?, string[]?
+  return vim.async.run(function()
+    --- @diagnostic disable: redundant-return-value
+    local open_err, fd = vim.async.await(function(callback)
+      vim.uv.fs_open(path, 0, 0, callback)
+    end)
+    if open_err ~= nil then
+      return open_err, nil
+    end
+
+    local stat_err, stat = vim.async.await(2, vim.uv.fs_fstat, fd)
+    if stat_err ~= nil then
+      vim.async.await(2, vim.uv.fs_close, fd)
+      return stat_err, nil
+    end
+
+    local content = ""
+    local read_err = nil
+    if stat.size > 0 then
+      read_err, content = vim.async.await(4, vim.uv.fs_read, fd, stat.size, 0)
+    end
+    local close_err = vim.async.await(2, vim.uv.fs_close, fd)
+    if read_err ~= nil then
+      return read_err, nil
+    end
+    if close_err ~= nil then
+      return close_err, nil
+    end
+
+    if content == "" then
+      return nil, {}
+    end
+    local lines = vim.split(content, "\n", { plain = true })
+    if lines[#lines] == "" then
+      table.remove(lines)
+    end
+
+    return nil, lines
+    --- @diagnostic enable: redundant-return-value
+  end)
 end
 
 --- @class FzfOpenOpts
@@ -27,10 +95,15 @@ end
 
 local augroup = vim.api.nvim_create_augroup("fzf-nvim", { clear = true })
 
+--- @async
 --- @param opts FzfOpenOpts
-M.open = function(opts)
-  if not binary_available "fzf" then
-    return
+--- @return boolean
+local open_async = function(opts)
+  local fzf_available = executable "fzf"
+  ensure_main_loop()
+  if not fzf_available then
+    notify(vim.log.levels.WARN, "fzf binary not found")
+    return false
   end
 
   local height = opts.height or 0.5
@@ -42,7 +115,6 @@ M.open = function(opts)
   end
 
   local sink_temp = vim.fn.tempname()
-  vim.fn.writefile({}, sink_temp)
 
   local term_bufnr = vim.api.nvim_create_buf(false, true)
   vim.bo[term_bufnr].bufhidden = "delete"
@@ -97,14 +169,22 @@ M.open = function(opts)
 
   vim.fn.jobstart(bare_cmd .. " > " .. sink_temp, {
     term = true,
-    on_exit = function()
+    on_exit = cb_async(function()
+      local read_err, chosen = vim.async.await(read_lines(sink_temp))
+      vim.async.await(function(callback)
+        vim.uv.fs_unlink(sink_temp, callback)
+      end)
+      ensure_main_loop()
+
       if vim.api.nvim_win_is_valid(term_winnr) then
         vim.api.nvim_win_close(term_winnr, true)
       end
 
-      local chosen = vim.fn.readfile(sink_temp)
-      vim.fn.delete(sink_temp)
-      if #chosen == 0 then
+      if read_err ~= nil then
+        notify(vim.log.levels.ERROR, "failed to read fzf output: %s", read_err)
+        return
+      end
+      if chosen == nil or #chosen == 0 then
         return
       end
 
@@ -113,9 +193,18 @@ M.open = function(opts)
       elseif opts.sinklist ~= nil then
         opts.sinklist(chosen)
       end
-    end,
+    end),
   })
   vim.cmd.startinsert()
+  return true
+end
+
+--- @param opts FzfOpenOpts
+M.open = function(opts)
+  local function run()
+    return open_async(opts)
+  end
+  vim.async.run(run):raise_on_error()
 end
 
 return M
