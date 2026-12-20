@@ -19,6 +19,8 @@ A spec at `docs/fzf-nvim/spec.md` for turning the user's `lua/feature_complete/s
 - Tests stub at the boundaries, plus a fake `fzf` executable on the test `PATH` for whole-pipeline coverage.
 - Perf is measure-first; the headless `nvim` spawn is the suspected cost.
 
+**Implementation sequencing** (for the spec's ticket split): the first ticket is basic infra + tests; after that, one ticket per picker, each reviewed, committed, and pushed before the next. A picker that needs new infra (e.g. the `rg` pickers) introduces it inside its own ticket. Tickets stay small enough to review as reasonable-size diffs: a picker that outgrows one reviewable diff (e.g. the `rg` variants) splits across tickets, with any extra infra landing in its own ticket first. So the spec must name every picker and give each one observable acceptance criteria, and every ticket must leave `make test` green.
+
 **Skills every session should consult**: `writing-neovim-lua`, `writing-async-neovim-lua`, `testing-neovim-plugins`.
 
 ## Decisions so far
@@ -27,7 +29,6 @@ A spec at `docs/fzf-nvim/spec.md` for turning the user's `lua/feature_complete/s
 
 - New pickers beyond the ported set: which ones, which land first, and whether any change the picker model. (Fog: the set of names is not settled.)
 - Whether `vim.ui.select` semantics beyond today's behavior (item formatting, `kind`, cancellation) need their own contract — depends on the public-surface decision.
-- Where the spec itself splits into tickets, and how the port is sequenced — follows from the decisions, not visible yet.
 
 ## Out of scope
 
