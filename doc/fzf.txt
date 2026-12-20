@@ -7,41 +7,47 @@ Features ...................................................... |fzf-features|
 Example config .......................................... |fzf-example-config|
 Plug remaps ................................................ |fzf-plug-remaps|
 API ................................................................ |fzf-api|
-`require("fzf").setup()` ........................ |fzf-require("fzf").setup()|
+`require("fzf").open(opts)` .................. |fzf-require("fzf").open(opts)|
 Autocommand events .................................. |fzf-autocommand-events|
 
 ==============================================================================
 `FZF.NVIM`                                                      *fzf-fzf.nvim*
 
 
-A minimal Neovim plugin with an empty setup entry point.
+A Neovim plugin that runs `fzf` in a floating terminal window over a source of
+entries and hands the chosen entries to a sink.
 
 
 ------------------------------------------------------------------------------
 FEATURES                                                        *fzf-features*
 
 
-- 1 source file (5 LOC), 1 test file (20 LOC), no runtime dependencies
-- No plugin behavior yet: `setup()` is a placeholder for implementation
-- A minimal `mini.test` test scaffold and Make targets for testing, linting,
-  formatting, and generating help documentation
+- `open(opts)` runs `fzf` over a shell-command or in-process source in a
+  bottom-anchored floating window at a fraction of the editor height, resizing
+  with the editor
+- `:checkhealth fzf` reports the `fzf`, `rg` and `bat` binaries
+- Zero Lua dependencies
 
 ------------------------------------------------------------------------------
 EXAMPLE CONFIG                                            *fzf-example-config*
 
 
-The plugin loader calls `setup()` automatically when the plugin is loaded. The
-setup function is an empty scaffold:
-
 >lua
-    require("fzf").setup()
+    require("fzf").open {
+      source = { "one", "two" },
+      height = 0.5,
+      title = "Example",
+      sink = function(entry)
+        vim.notify(entry)
+      end,
+    }
 <
 
 ------------------------------------------------------------------------------
 PLUG REMAPS                                                  *fzf-plug-remaps*
 
 
-This fzf defines no `<Plug>` mappings.
+This plugin defines no `<Plug>` mappings yet.
 
 
 ------------------------------------------------------------------------------
@@ -50,17 +56,22 @@ API                                                                  *fzf-api*
 
 
                                                                               
-`REQUIRE("FZF").SETUP()`                          *fzf-require("fzf").setup()*
+`REQUIRE("FZF").OPEN(OPTS)`                    *fzf-require("fzf").open(opts)*
 
-Placeholder initialization function. Add plugin configuration and
-initialization logic to `lua/fzf/init.lua`.
+Opens a bottom-anchored floating terminal window running `fzf` over
+`opts.source`: a shell command string or an in-process list of entries.
+`opts.options` are extra fzf flags passed as raw shell strings. `opts.height`
+is a fraction of the editor height from `0` to `1` (default `0.5`),
+`opts.title` sets the window title, and the chosen entries go to `opts.sink`
+(one entry) or `opts.sinklist` (all entries). An abort or empty selection does
+nothing; a missing `fzf` binary warns and opens no window.
 
 
 ------------------------------------------------------------------------------
 AUTOCOMMAND EVENTS                                    *fzf-autocommand-events*
 
 
-This fzf does not emit any autocommand events.
+This plugin does not emit any autocommand events.
 
 
 vim:tw=78:ts=8:ft=help:norl:

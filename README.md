@@ -1,31 +1,43 @@
 # `fzf.nvim`
 
-A minimal Neovim plugin with an empty setup entry point.
+A Neovim plugin that runs `fzf` in a floating terminal window over a source of entries and hands the chosen entries to a sink.
 
 ## Features
 
-- 1 source file (5 LOC), 1 test file (20 LOC), no runtime dependencies
-- No plugin behavior yet: `setup()` is a placeholder for implementation
-- A minimal `mini.test` test scaffold and Make targets for testing, linting, formatting, and generating help documentation
+- TODO
 
 ## Example config
 
-The plugin loader calls `setup()` automatically when the plugin is loaded. The setup function is an empty scaffold:
-
 ```lua
-require("fzf").setup()
+require("fzf").open {
+  source = { "one", "two" },
+  height = 0.5,
+  title = "Example",
+  sink = function(entry)
+    vim.notify(entry)
+  end,
+}
 ```
 
 ## Plug remaps
 
-This fzf defines no `<Plug>` mappings.
+This plugin defines no `<Plug>` mappings yet.
 
 ## API
 
-### `require("fzf").setup()`
+```lua
+--- @class FzfOpenOpts
+--- @field source? string|string[]
+--- @field options? string[]
+--- @field height? number fraction of the editor height, 0 to 1
+--- @field title? string
+--- @field sink? fun(entry: string)
+--- @field sinklist? fun(entries: string[])
 
-Placeholder initialization function. Add plugin configuration and initialization logic to `lua/fzf/init.lua`.
+--- @param opts FzfOpenOpts
+M.open = function(opts)
+```
 
 ## Autocommand events
 
-This fzf does not emit any autocommand events.
+This plugin does not emit any autocommand events.
