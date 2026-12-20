@@ -25,6 +25,7 @@ A spec at `docs/fzf-nvim/spec.md` for turning the user's `lua/feature_complete/s
 
 ## Decisions so far
 
+- `vim.ui.select` ports as-is (no ticket): honours `opts.prompt` and `opts.format_item`, ignores `kind`, calls `on_choice(nil)` on abort — the spec documents that contract as the decision.
 - [Failure modes and notifications](issues/06-failure-modes-and-notifications.md): lazy `executable` checks for `fzf`/`rg` (WARN, no window); Esc and empty selections silent; script failure ERROR with stderr excerpt; replay-with-nothing WARN; one `[fzf-nvim]: ` notify helper.
 - [Flag composition and shell quoting](issues/04-flag-composition-and-quoting.md): flags are plain concatenation (defaults, picker flags, caller's last); one shell string to `jobstart`; the plugin escapes what it builds, caller `options` stay raw shell.
 - [Entry format contract between source and sink](issues/03-entry-format-contract.md): `|` stays the delimiter (default), content sanitized at the source (delimiter and newlines, `¬` internal), one shared `parse` helper by field index; `delimiter` is a per-call opt; scripts get servername as `arg[1]` and per-call config as a JSON blob in the last arg.
@@ -34,7 +35,6 @@ A spec at `docs/fzf-nvim/spec.md` for turning the user's `lua/feature_complete/s
 ## Not yet specified
 
 - New pickers beyond the ported set: which ones, which land first, and whether any change the picker model. (Fog: the set of names is not settled.)
-- Whether `vim.ui.select` semantics beyond today's behavior (item formatting, `kind`, cancellation) need their own contract — depends on the public-surface decision.
 
 ## Out of scope
 
