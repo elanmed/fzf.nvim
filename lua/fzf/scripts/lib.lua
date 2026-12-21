@@ -3,6 +3,7 @@
 --- @field config fun(): table<string, any>
 --- @field sanitize fun(content: string, delimiter: string): string
 --- @field write_entry fun(fields: string[], delimiter: string)
+--- @field relative_path fun(file: string, cwd: string): string?
 
 local M = {}
 
@@ -31,6 +32,22 @@ end
 M.sanitize = function(content, delimiter)
   local collapsed = table.concat(vim.split(content, "\n", { plain = true }), "¬")
   return table.concat(vim.split(collapsed, delimiter, { plain = true }), "¬")
+end
+
+--- @param file string
+--- @param cwd string
+--- @return string?
+M.relative_path = function(file, cwd)
+  local normalized = vim.fs.normalize(file)
+  local normalized_cwd = vim.fs.normalize(cwd)
+  local prefix = normalized_cwd
+  if prefix:sub(-1) ~= "/" then
+    prefix = prefix .. "/"
+  end
+  if not vim.startswith(normalized, prefix) then
+    return nil
+  end
+  return vim.fs.relpath(cwd, file)
 end
 
 --- @param fields string[]

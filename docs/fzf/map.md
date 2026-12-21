@@ -25,6 +25,7 @@ A spec at `docs/fzf/spec.md` for turning the user's `lua/feature_complete/shell_
 
 ## Decisions so far
 
+- [Buffers picker](issues/11-buffers-picker.md): `buffers(opts)` lists listed, loaded buffers inside the working directory via `get_buffers` as `bufnr|relative-path`; one pick edits the file, several fill the quickfix list; no default fzf flags — `delete_buffer` (default `bufnr = "{1}"`) and `get_buffers` are referenceable via `script()`.
 - [Global marks picker](issues/10-global-marks-picker.md): `global_marks(opts)` lists uppercase global marks inside the working directory via `global_marks` as `name|line|relative-path`; one pick jumps, several fill the quickfix list; no default fzf flags — the caller passes preview, multi-select and action binds through `options`.
 - [Script bridge and entry parsing](issues/09-script-bridge-and-entry-parsing.md): shipped scripts live under `lua/fzf/scripts/` with a sibling `lib.lua` (socket connect, JSON config, sanitize/write_entry); `open` takes `{ script, config }` script sources and a `delimiter` (default `|`) threaded into the fzf flag and script JSON; `script(path, config)` returns the plain `nvim -l <path> <servername> '<json>'` command and also resolves shipped script names; `parse_entry(entry, delimiter)` splits fields by index.
 - [Perf fix for the headless script spawn](issues/07-script-spawn-perf-fix.md): flag cleanup only — spawn scripts as plain `nvim -l <script> <servername> '<json>'`, no `--clean`/`-u NONE`/`-i NONE`/`--headless`; no worker, no extra inlining.

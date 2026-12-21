@@ -28,24 +28,13 @@ local function is_uppercase(mark)
   return byte ~= nil and byte >= 65 and byte <= 90
 end
 
-local normalized_cwd = vim.fs.normalize(cwd)
-local cwd_prefix = normalized_cwd
-if cwd_prefix:sub(-1) ~= "/" then
-  cwd_prefix = cwd_prefix .. "/"
-end
-
 for _, mark_entry in ipairs(mark_list) do
   local name = mark_entry.mark:sub(2, 2)
   if not is_uppercase(name) then
     goto continue
   end
 
-  local normalized = vim.fs.normalize(mark_entry.file)
-  if not vim.startswith(normalized, cwd_prefix) then
-    goto continue
-  end
-
-  local rel_file = vim.fs.relpath(cwd, mark_entry.file)
+  local rel_file = lib.relative_path(mark_entry.file, cwd)
   if rel_file == nil then
     goto continue
   end

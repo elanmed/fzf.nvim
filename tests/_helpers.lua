@@ -81,6 +81,43 @@ end, function(path, expected)
   )
 end)
 
+--- @param child any
+--- @return { items: { filename: string?, lnum: integer }[], quickfix_open: boolean }
+M.quickfix_state = function(child)
+  return child.lua_func(function()
+    local items = {}
+    for _, item in ipairs(vim.fn.getqflist()) do
+      table.insert(items, {
+        filename = vim.fs.relpath(vim.fs.abspath ".", vim.fn.bufname(item.bufnr)),
+        lnum = item.lnum,
+      })
+    end
+    local quickfix_open = false
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      if vim.bo[vim.api.nvim_win_get_buf(win)].buftype == "quickfix" then
+        quickfix_open = true
+      end
+    end
+    return { items = items, quickfix_open = quickfix_open }
+  end)
+end
+
+M.expect_quickfix = MiniTest.new_expectation(
+  "quickfix list matching value",
+  function(child, expected)
+    return vim.wait(1000, function()
+      return vim.deep_equal(M.quickfix_state(child), expected)
+    end, 10)
+  end,
+  function(child, expected)
+    return string.format(
+      "Observed: %s\nExpected: %s",
+      vim.inspect(M.quickfix_state(child)),
+      vim.inspect(expected)
+    )
+  end
+)
+
 M.make_temp_dir = function()
   local dir = vim.fn.tempname()
   vim.fs.mkdir(dir, { parents = true })

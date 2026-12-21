@@ -285,6 +285,7 @@ end
 --- @type table<string, table<string, any>>
 local shipped_script_defaults = {
   delete_mark = { mark = "{1}" },
+  delete_buffer = { bufnr = "{1}" },
 }
 
 --- @param path string path to a script, or a shipped script name
@@ -304,46 +305,83 @@ M.parse_entry = function(entry, delimiter)
   return vim.split(entry, delimiter or "|", { plain = true })
 end
 
+--- @class FzfFileSinklistOpts
+--- @field delimiter string
+--- @field filename_index integer
+--- @field lnum_index? integer
+
+--- @param opts FzfFileSinklistOpts
+--- @return fun(entries: string[])
+local file_sinklist = function(opts)
+  return function(entries)
+    local picks = vim.tbl_map(function(entry)
+      local fields = M.parse_entry(entry, opts.delimiter)
+      local lnum = 1
+      if opts.lnum_index ~= nil then
+        lnum = tonumber(fields[opts.lnum_index]) or 1
+      end
+      return {
+        filename = fields[opts.filename_index],
+        lnum = lnum,
+      }
+    end, entries)
+    if #picks == 1 then
+      vim.cmd.edit(vim.fn.fnameescape(picks[1].filename))
+      if opts.lnum_index ~= nil then
+        vim.api.nvim_win_set_cursor(0, { picks[1].lnum, 0 })
+      end
+      return
+    end
+
+    local qf_entries = vim.tbl_map(function(pick)
+      return {
+        filename = pick.filename,
+        lnum = pick.lnum,
+        col = 0,
+        text = pick.filename,
+      }
+    end, picks)
+    vim.fn.setqflist(qf_entries)
+    vim.cmd.copen()
+  end
+end
+
+--- @class FzfFilePickerSpec
+--- @field script string
+--- @field filename_index integer
+--- @field lnum_index? integer
+
 --- @param opts? FzfPickerOpts
-M.global_marks = function(opts)
+--- @param spec FzfFilePickerSpec
+local file_picker = function(opts, spec)
   local picker_opts = opts or {}
   local delimiter = picker_opts.delimiter or "|"
-  local global_marks = shipped_command { name = "global_marks", delimiter = delimiter }
-  if global_marks == nil then
+  local source = shipped_command { name = spec.script, delimiter = delimiter }
+  if source == nil then
     return
   end
 
   M.open {
-    source = global_marks,
+    source = source,
     options = picker_opts.options,
     delimiter = delimiter,
     height = picker_opts.height,
-    sinklist = function(entries)
-      local picks = vim.tbl_map(function(entry)
-        local fields = M.parse_entry(entry, delimiter)
-        return {
-          filename = fields[3],
-          lnum = tonumber(fields[2]) or 1,
-        }
-      end, entries)
-      if #picks == 1 then
-        vim.cmd.edit(vim.fn.fnameescape(picks[1].filename))
-        vim.api.nvim_win_set_cursor(0, { picks[1].lnum, 0 })
-        return
-      end
-
-      local qf_entries = vim.tbl_map(function(pick)
-        return {
-          filename = pick.filename,
-          lnum = pick.lnum,
-          col = 0,
-          text = pick.filename,
-        }
-      end, picks)
-      vim.fn.setqflist(qf_entries)
-      vim.cmd.copen()
-    end,
+    sinklist = file_sinklist {
+      delimiter = delimiter,
+      filename_index = spec.filename_index,
+      lnum_index = spec.lnum_index,
+    },
   }
+end
+
+--- @param opts? FzfPickerOpts
+M.global_marks = function(opts)
+  file_picker(opts, { script = "global_marks", filename_index = 3, lnum_index = 2 })
+end
+
+--- @param opts? FzfPickerOpts
+M.buffers = function(opts)
+  file_picker(opts, { script = "get_buffers", filename_index = 2 })
 end
 
 return M

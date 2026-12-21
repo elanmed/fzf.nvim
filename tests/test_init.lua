@@ -226,7 +226,7 @@ local function float_window_ids()
   return { winnr = float_wins[1], bufnr = vim.api.nvim_win_get_buf(float_wins[1]) }
 end
 
---- @class MarksWorkspace
+--- @class Workspace
 --- @field root string
 --- @field dir string
 --- @field a_file string
@@ -236,8 +236,8 @@ end
 --- @field shop_file string
 --- @field space_file string
 
---- @return MarksWorkspace
-local function make_marks_workspace()
+--- @return Workspace
+local function make_workspace()
   local root = vim.fn.tempname()
   local dir = vim.fs.joinpath(root, "work")
   local outside = vim.fs.joinpath(root, "outside")
@@ -563,6 +563,17 @@ T["script()"]["resolves a shipped script name with its default config"] = functi
   test_helpers.expect_json(parts[5]:sub(2, -2), { delimiter = "|", mark = "{1}" })
 end
 
+T["script()"]["defaults delete_buffer to field 1"] = function()
+  local path = vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "delete_buffer.lua")
+  local command = require("fzf").script "delete_buffer"
+  local parts = vim.split(command, " ", { plain = true })
+  equality(parts[1], "nvim")
+  equality(parts[2], "-l")
+  equality(parts[3], vim.fn.shellescape(path))
+  equality(parts[4], vim.fn.shellescape(vim.v.servername))
+  test_helpers.expect_json(parts[5]:sub(2, -2), { delimiter = "|", bufnr = "{1}" })
+end
+
 T["script lib"] = new_set()
 
 T["script lib"]["sanitizes delimiters and newlines to the internal placeholder"] = function()
@@ -570,6 +581,13 @@ T["script lib"]["sanitizes delimiters and newlines to the internal placeholder"]
   equality(lib.sanitize("a|b\nc", "|"), "a¬b¬c")
   equality(lib.sanitize("a;b\nc", ";"), "a¬b¬c")
   equality(lib.sanitize("plain", "|"), "plain")
+end
+
+T["script lib"]["keeps paths inside cwd relative and rejects outside prefixes"] = function()
+  local lib = dofile(vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "lib.lua"))
+  equality(lib.relative_path("/tmp/work/a.txt", "/tmp/work"), "a.txt")
+  equality(lib.relative_path("/tmp/workshop/a.txt", "/tmp/work"), nil)
+  equality(lib.relative_path("/tmp/other/a.txt", "/tmp/work"), nil)
 end
 
 T["open()"]["feeds a shipped script source through plain nvim -l with servername and config"] = function()
@@ -640,7 +658,7 @@ end
 T["global_marks()"] = new_set()
 
 T["global_marks()"]["lists only uppercase global marks inside the working directory as name, line and relative path"] = function()
-  local workspace = make_marks_workspace()
+  local workspace = make_workspace()
   set_child_cwd(workspace.dir)
   set_child_mark(workspace.a_file, "A", 2)
   set_child_mark(workspace.b_file, "B", 3)
@@ -664,7 +682,7 @@ T["global_marks()"]["lists only uppercase global marks inside the working direct
 end
 
 T["global_marks()"]["jumps to the marked file and line on a single pick"] = function()
-  local workspace = make_marks_workspace()
+  local workspace = make_workspace()
   set_child_cwd(workspace.dir)
   vim.fn.writefile({ "A|2|sp ace.txt" }, fake.nvim_out_file)
   vim.fn.writefile({ "A|2|sp ace.txt" }, fake.emit_file)
@@ -682,8 +700,26 @@ T["global_marks()"]["jumps to the marked file and line on a single pick"] = func
   test_helpers.expect_lines(fake.args_file, { "--delimiter=|" })
 end
 
+T["global_marks()"]["opens several picks in the quickfix list"] = function()
+  local workspace = make_workspace()
+  set_child_cwd(workspace.dir)
+  local entries = { "A|2|a.txt", "B|3|b.txt" }
+  vim.fn.writefile(entries, fake.nvim_out_file)
+  vim.fn.writefile(entries, fake.emit_file)
+  release_fzf()
+  child.lua [[require("fzf").global_marks()]]
+
+  test_helpers.expect_quickfix(child, {
+    items = {
+      { filename = "a.txt", lnum = 2 },
+      { filename = "b.txt", lnum = 3 },
+    },
+    quickfix_open = true,
+  })
+end
+
 T["global_marks()"]["passes caller options through to fzf"] = function()
-  local workspace = make_marks_workspace()
+  local workspace = make_workspace()
   set_child_cwd(workspace.dir)
   vim.fn.writefile({ "A|2|a.txt" }, fake.nvim_out_file)
   vim.fn.writefile({ "A|2|a.txt" }, fake.emit_file)
@@ -698,6 +734,93 @@ T["global_marks()"]["passes caller options through to fzf"] = function()
     end)
   end, workspace.a_file)
   test_helpers.expect_lines(fake.args_file, { "--delimiter=|", "--multi", "--preview=cat {3}" })
+end
+
+T["buffers()"] = new_set()
+
+T["buffers()"]["lists listed, loaded buffers inside the working directory as relative paths, skipping unnamed ones"] = function()
+  local workspace = make_workspace()
+  local bufnrs = child.lua_func(function(ws)
+    vim.cmd.cd(ws.dir)
+    local function open(file)
+      vim.cmd.edit(vim.fn.fnameescape(file))
+      return vim.api.nvim_get_current_buf()
+    end
+    local a = open(ws.a_file)
+    local b = open(ws.b_file)
+    open(ws.outside_file)
+    open(ws.space_file)
+    vim.bo[vim.api.nvim_get_current_buf()].buflisted = false
+    vim.cmd.enew()
+    local unloaded = vim.fn.bufadd(ws.weird_file)
+    vim.bo[unloaded].buflisted = true
+    return { a = a, b = b }
+  end, workspace)
+  prefer_real_nvim()
+  release_fzf()
+  child.lua [[require("fzf").buffers()]]
+
+  test_helpers.expect_eventually(function()
+    if vim.uv.fs_stat(fake.stdin_file) == nil then
+      return {}
+    end
+    return vim.fn.readfile(fake.stdin_file)
+  end, { ("%d|a.txt"):format(bufnrs.a), ("%d|b.txt"):format(bufnrs.b) })
+  test_helpers.expect_eventually(function()
+    return child.lua_func(float_window_config)
+  end, false)
+end
+
+T["buffers()"]["edits the file on a single pick"] = function()
+  local workspace = make_workspace()
+  set_child_cwd(workspace.dir)
+  vim.fn.writefile({ "1|a.txt" }, fake.nvim_out_file)
+  vim.fn.writefile({ "1|a.txt" }, fake.emit_file)
+  release_fzf()
+  child.lua [[require("fzf").buffers()]]
+
+  test_helpers.expect_eventually(function()
+    return child.lua_func(function()
+      return vim.api.nvim_buf_get_name(0)
+    end)
+  end, workspace.a_file)
+  test_helpers.expect_lines(fake.args_file, { "--delimiter=|" })
+end
+
+T["buffers()"]["opens several picks in the quickfix list"] = function()
+  local workspace = make_workspace()
+  set_child_cwd(workspace.dir)
+  local entries = { "1|a.txt", "2|b.txt" }
+  vim.fn.writefile(entries, fake.nvim_out_file)
+  vim.fn.writefile(entries, fake.emit_file)
+  release_fzf()
+  child.lua [[require("fzf").buffers()]]
+
+  test_helpers.expect_quickfix(child, {
+    items = {
+      { filename = "a.txt", lnum = 1 },
+      { filename = "b.txt", lnum = 1 },
+    },
+    quickfix_open = true,
+  })
+end
+
+T["buffers()"]["passes caller options through to fzf"] = function()
+  local workspace = make_workspace()
+  set_child_cwd(workspace.dir)
+  vim.fn.writefile({ "1|a.txt" }, fake.nvim_out_file)
+  vim.fn.writefile({ "1|a.txt" }, fake.emit_file)
+  release_fzf()
+  child.lua_func(function()
+    require("fzf").buffers { options = { "--multi", "--preview='cat {2}'" } }
+  end)
+
+  test_helpers.expect_eventually(function()
+    return child.lua_func(function()
+      return vim.api.nvim_buf_get_name(0)
+    end)
+  end, workspace.a_file)
+  test_helpers.expect_lines(fake.args_file, { "--delimiter=|", "--multi", "--preview=cat {2}" })
 end
 
 return T

@@ -5,6 +5,7 @@ Run `fzf` over entries in a floating terminal and send the picks to a sink.
 ## Features
 
 - `global_marks()` — jump to a global mark; multiple picks fill the quickfix list.
+- `buffers()` — jump to a listed, loaded buffer in the working directory; multiple picks fill the quickfix list.
 
 ## Scripts
 
@@ -12,6 +13,8 @@ Referenceable through `script(name)`:
 
 - `delete_mark` — delete the mark in field 1.
 - `global_marks` — list uppercase global marks in the working directory as `name|line|relative-path`.
+- `delete_buffer` — delete the buffer in field 1.
+- `get_buffers` — list listed, loaded buffers in the working directory as `bufnr|relative-path`.
 
 ## API
 
@@ -38,6 +41,9 @@ M.open = function(opts)
 
 --- @param opts? FzfPickerOpts
 M.global_marks = function(opts)
+
+--- @param opts? FzfPickerOpts
+M.buffers = function(opts)
 
 --- @param path string path to a script, or a shipped script name
 --- @param config? table<string, any>

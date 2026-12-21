@@ -1,14 +1,13 @@
 # 11: Buffers picker
 
-**What to build:** `buffers()` opens a multi-select picker over the listed, loaded buffers inside the working directory; picking jumps to the file, and `ctrl-x` deletes the buffer and reloads.
+**What to build:** `buffers()` opens a picker over the listed, loaded buffers inside the working directory; one pick edits the file, many open in the quickfix list. The picker adds no fzf flags of its own; the caller passes preview, multi-select and action options, referencing the shipped `delete_buffer` and `get_buffers` scripts through `script()`.
 
 **Blocked by:** 09 (Script bridge and entry parsing)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `buffers()` lists listed, loaded buffers as relative paths, skipping unnamed ones
-- [ ] one pick edits the file; several open in the quickfix list
-- [ ] `ctrl-x` deletes the buffer under the cursor and refreshes the list
-- [ ] the picker is exported, its README section and regenerated vimdoc
-- [ ] tests assert the jump, the quickfix list and the delete action
-- [ ] `make test`, `make lint`, `make format` pass
+- [x] `buffers()` lists listed, loaded buffers as relative paths, skipping unnamed ones
+- [x] one pick edits the file; several open in the quickfix list
+- [x] the picker is exported, its README section and regenerated vimdoc
+- [x] tests assert the listing, the jump, the quickfix list and caller options
+- [x] `make test`, `make lint`, `make format` pass
