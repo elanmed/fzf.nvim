@@ -4,17 +4,6 @@ local child = MiniTest.new_child_neovim()
 local test_helpers = require "tests._helpers"
 local equality = MiniTest.expect.equality
 
---- @class FakeFzf
---- @field dir string
---- @field bin string
---- @field args_file string
---- @field stdin_file string
---- @field emit_file string
---- @field release_file string
---- @field done_file string
---- @field nvim_args_file string
---- @field nvim_out_file string
-
 --- @class ScriptSourceSpec
 --- @field script string
 --- @field config? table<string, any>
@@ -49,104 +38,25 @@ local equality = MiniTest.expect.equality
 --- @field winnr integer
 --- @field bufnr integer
 
-local fake
+local fixture_bin = vim.fs.abspath "tests/fixtures/bin"
+local fake_dir
 local picker_invoked = false
 
---- @return FakeFzf
-local function make_fake_fzf()
-  local dir = vim.fn.tempname()
-  vim.fs.mkdir(dir, { parents = true })
-  local fake_fzf = {
-    dir = dir,
-    bin = vim.fs.joinpath(dir, "bin"),
-    args_file = vim.fs.joinpath(dir, "args"),
-    stdin_file = vim.fs.joinpath(dir, "stdin"),
-    emit_file = vim.fs.joinpath(dir, "emit"),
-    release_file = vim.fs.joinpath(dir, "release"),
-    done_file = vim.fs.joinpath(dir, "done"),
-    nvim_args_file = vim.fs.joinpath(dir, "nvim_args"),
-    nvim_out_file = vim.fs.joinpath(dir, "nvim_out"),
-  }
-  vim.fs.mkdir(fake_fzf.bin, { parents = true })
-
-  -- Fake fzf: stands in for the real `fzf` binary on PATH so tests can drive
-  -- the whole source -> fzf -> sink pipeline without a TUI. All state is
-  -- exchanged through files named by environment variables set in use_fake_fzf.
-  local script = [[
-#!/usr/bin/env bash
-
-# Record every argv item on its own line so tests can assert the flags fzf got
-# (for example --delimiter=). Truncate first so repeated runs start clean.
-: > "$FAKE_FZF_ARGS_FILE"
-for arg in "$@"; do
-  printf '%s\n' "$arg" >> "$FAKE_FZF_ARGS_FILE"
-done
-
-# Drain stdin (the source's entries, piped in by the shell command) and save
-# them line by line for assertions about what the source produced.
-cat > "$FAKE_FZF_STDIN_FILE"
-
-# Stay alive until the test touches the release file. This keeps the picker
-# window open while a test asserts window config, notifications, etc., and
-# makes abort/resize/event cases deterministic. Give up after ~10 seconds so a
-# failed test cannot hang forever.
-for ((i = 0; i < 1000; i++)); do
-  [ -e "$FAKE_FZF_RELEASE_FILE" ] && break
-  sleep 0.01
-done
-
-# Print the canned selection (zero, one or many lines) so it lands in the
-# picker's sink output file, then touch the done marker the test harness waits
-# on before deleting the temp directory.
-if [ -f "$FAKE_FZF_EMIT_FILE" ]; then
-  cat "$FAKE_FZF_EMIT_FILE"
-fi
-touch "$FAKE_FZF_DONE_FILE"
-]]
-  local fzf_path = vim.fs.joinpath(fake_fzf.bin, "fzf")
-  vim.fn.writefile(vim.split(vim.trim(script), "\n", { plain = true }), fzf_path)
-  vim.uv.fs_chmod(fzf_path, tonumber("755", 8))
-
-  -- Fake nvim: stubs the headless `nvim -l` script spawn at the process
-  -- boundary, so tests can assert the resolved script path, servername, JSON
-  -- config and absence of extra flags without launching a real Neovim.
-  local nvim_script = [[
-#!/usr/bin/env bash
-
-# Record every argv item on its own line. For a picker script source this is
-# `-l`, the absolute script path, the servername and the JSON config blob.
-: > "$FAKE_NVIM_ARGS_FILE"
-for arg in "$@"; do
-  printf '%s\n' "$arg" >> "$FAKE_NVIM_ARGS_FILE"
-done
-
-# Write canned entry lines to stdout. The shell pipeline pipes this stdout into
-# the fake fzf's stdin, so tests can assert that script output becomes entries.
-if [ -f "$FAKE_NVIM_OUT_FILE" ]; then
-  cat "$FAKE_NVIM_OUT_FILE"
-fi
-]]
-  local nvim_path = vim.fs.joinpath(fake_fzf.bin, "nvim")
-  vim.fn.writefile(vim.split(vim.trim(nvim_script), "\n", { plain = true }), nvim_path)
-  vim.uv.fs_chmod(nvim_path, tonumber("755", 8))
-
-  return fake_fzf
+--- @param name string
+--- @return string
+local function fake_file(name)
+  return vim.fs.joinpath(fake_dir, name)
 end
 
---- @param fake_fzf FakeFzf
-local function use_fake_fzf(fake_fzf)
-  vim.env.PATH = fake_fzf.bin .. ":" .. vim.env.PATH
-  vim.env.FAKE_FZF_ARGS_FILE = fake_fzf.args_file
-  vim.env.FAKE_FZF_STDIN_FILE = fake_fzf.stdin_file
-  vim.env.FAKE_FZF_EMIT_FILE = fake_fzf.emit_file
-  vim.env.FAKE_FZF_RELEASE_FILE = fake_fzf.release_file
-  vim.env.FAKE_FZF_DONE_FILE = fake_fzf.done_file
-  vim.env.FAKE_NVIM_ARGS_FILE = fake_fzf.nvim_args_file
-  vim.env.FAKE_NVIM_OUT_FILE = fake_fzf.nvim_out_file
+--- @param bin_dir string
+--- @param state_dir string
+local function use_fake_fzf(bin_dir, state_dir)
+  vim.env.PATH = bin_dir .. ":" .. vim.env.PATH
+  vim.env.FAKE_FZF_DIR = state_dir
 end
 
 local function release_fzf()
-  vim.fn.writefile({}, fake.release_file)
+  vim.fn.writefile({}, fake_file "release")
 end
 
 local function configure_on_open()
@@ -305,10 +215,10 @@ local function run_picker(picker, run)
   picker_invoked = true
   run = vim.nonnil(run, {})
   if run.source ~= nil then
-    vim.fn.writefile(run.source, fake.nvim_out_file)
+    vim.fn.writefile(run.source, fake_file "nvim_out")
   end
   if run.chosen ~= nil then
-    vim.fn.writefile(run.chosen, fake.emit_file)
+    vim.fn.writefile(run.chosen, fake_file "emit")
   end
   release_fzf()
   child.lua_func(function(name, opts)
@@ -320,16 +230,16 @@ end
 --- @param expected string[]
 local function expect_fzf_stdin(expected)
   test_helpers.expect_eventually(function()
-    if vim.uv.fs_stat(fake.stdin_file) == nil then
+    if vim.uv.fs_stat(fake_file "stdin") == nil then
       return {}
     end
-    return vim.fn.readfile(fake.stdin_file)
+    return vim.fn.readfile(fake_file "stdin")
   end, expected)
 end
 
 --- @param expected string[]
 local function expect_fzf_args(expected)
-  test_helpers.expect_lines(fake.args_file, expected)
+  test_helpers.expect_lines(fake_file "args", expected)
 end
 
 local function expect_no_picker()
@@ -345,8 +255,9 @@ local T = new_set {
       child.o.lines = 50
       child.o.columns = 120
       child.lua_func(test_helpers.stub_notify)
-      fake = make_fake_fzf()
-      child.lua_func(use_fake_fzf, fake)
+      fake_dir = vim.fn.tempname()
+      vim.fs.mkdir(fake_dir, { parents = true })
+      child.lua_func(use_fake_fzf, fixture_bin, fake_dir)
       picker_invoked = false
     end,
     post_case = function()
@@ -354,17 +265,17 @@ local T = new_set {
       if picker_invoked then
         local ticks_without_args = 0
         vim.wait(1000, function()
-          if vim.uv.fs_stat(fake.done_file) ~= nil then
+          if vim.uv.fs_stat(fake_file "done") ~= nil then
             return true
           end
-          if vim.uv.fs_stat(fake.args_file) ~= nil then
+          if vim.uv.fs_stat(fake_file "args") ~= nil then
             return false
           end
           ticks_without_args = ticks_without_args + 1
           return ticks_without_args >= 10
         end, 10)
       end
-      vim.fs.rm(fake.dir, { recursive = true, force = true })
+      vim.fs.rm(fake_dir, { recursive = true, force = true })
     end,
     post_once = child.stop,
   },
@@ -485,7 +396,7 @@ T["open()"]["ends above the command line when cmdheight is larger"] = function()
 end
 
 T["open()"]["hands the chosen entry to sink"] = function()
-  vim.fn.writefile({ "alpha", "beta" }, fake.emit_file)
+  vim.fn.writefile({ "alpha", "beta" }, fake_file "emit")
   release_fzf()
   open_with_recording_sinks {
     source = { "alpha", "beta" },
@@ -498,13 +409,13 @@ T["open()"]["hands the chosen entry to sink"] = function()
   end, { "alpha" })
   equality(child.lua_get "_G.sinklist_calls", {})
   equality(test_helpers.get_calls(child, "notifications"), {})
-  test_helpers.expect_lines(fake.args_file, { "--delimiter=|" })
-  test_helpers.expect_lines(fake.stdin_file, { "alpha", "beta" })
+  test_helpers.expect_lines(fake_file "args", { "--delimiter=|" })
+  test_helpers.expect_lines(fake_file "stdin", { "alpha", "beta" })
   equality(child.lua_func(float_window_config), false)
 end
 
 T["open()"]["hands all chosen entries to sinklist"] = function()
-  vim.fn.writefile({ "alpha", "beta" }, fake.emit_file)
+  vim.fn.writefile({ "alpha", "beta" }, fake_file "emit")
   release_fzf()
   open_with_recording_sinks {
     source = { "alpha", "beta" },
@@ -553,7 +464,7 @@ T["open()"]["warns and opens no window when fzf is missing"] = function()
 end
 
 T["open()"]["passes caller options to fzf"] = function()
-  vim.fn.writefile({ "alpha" }, fake.emit_file)
+  vim.fn.writefile({ "alpha" }, fake_file "emit")
   release_fzf()
   open_with_recording_sinks {
     source = { "alpha" },
@@ -565,11 +476,14 @@ T["open()"]["passes caller options to fzf"] = function()
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sink_calls"
   end, { "alpha" })
-  test_helpers.expect_lines(fake.args_file, { "--delimiter=|", "--multi", "--bind=tab:select+up" })
+  test_helpers.expect_lines(
+    fake_file "args",
+    { "--delimiter=|", "--multi", "--bind=tab:select+up" }
+  )
 end
 
 T["open()"]["feeds a shell-command source to fzf"] = function()
-  vim.fn.writefile({ "from shell" }, fake.emit_file)
+  vim.fn.writefile({ "from shell" }, fake_file "emit")
   release_fzf()
   open_with_recording_sinks {
     source = "printf 'from shell\\n'",
@@ -580,7 +494,7 @@ T["open()"]["feeds a shell-command source to fzf"] = function()
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sink_calls"
   end, { "from shell" })
-  test_helpers.expect_lines(fake.stdin_file, { "from shell" })
+  test_helpers.expect_lines(fake_file "stdin", { "from shell" })
 end
 
 T["parse_entry()"] = new_set()
@@ -648,8 +562,8 @@ T["script lib"]["keeps paths inside cwd relative and rejects outside prefixes"] 
 end
 
 T["open()"]["feeds a bundled script source through plain nvim -l with servername and config"] = function()
-  vim.fn.writefile({ "1|first", "2|second" }, fake.nvim_out_file)
-  vim.fn.writefile({ "2|second" }, fake.emit_file)
+  vim.fn.writefile({ "1|first", "2|second" }, fake_file "nvim_out")
+  vim.fn.writefile({ "2|second" }, fake_file "emit")
   release_fzf()
   open_with_recording_sinks {
     source = { script = "get_lines", config = { bufnr = 42 } },
@@ -661,7 +575,7 @@ T["open()"]["feeds a bundled script source through plain nvim -l with servername
     return child.lua_get "_G.sink_calls"
   end, { "2|second" })
 
-  local nvim_args = vim.fn.readfile(fake.nvim_args_file)
+  local nvim_args = vim.fn.readfile(fake_file "nvim_args")
   local expected_path =
     vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "get_lines.lua")
   equality(#nvim_args, 4)
@@ -670,13 +584,13 @@ T["open()"]["feeds a bundled script source through plain nvim -l with servername
   equality(vim.uv.fs_stat(nvim_args[2]) ~= nil, true)
   equality(nvim_args[3], child.lua_get "vim.v.servername")
   test_helpers.expect_json(nvim_args[4], { delimiter = "|", bufnr = 42 })
-  test_helpers.expect_lines(fake.stdin_file, { "1|first", "2|second" })
-  test_helpers.expect_lines(fake.args_file, { "--delimiter=|" })
+  test_helpers.expect_lines(fake_file "stdin", { "1|first", "2|second" })
+  test_helpers.expect_lines(fake_file "args", { "--delimiter=|" })
 end
 
 T["open()"]["threads a per-call delimiter into the fzf flag and script config"] = function()
-  vim.fn.writefile({ "1;first", "2;second" }, fake.nvim_out_file)
-  vim.fn.writefile({ "1;first" }, fake.emit_file)
+  vim.fn.writefile({ "1;first", "2;second" }, fake_file "nvim_out")
+  vim.fn.writefile({ "1;first" }, fake_file "emit")
   release_fzf()
   open_with_recording_sinks {
     source = { script = "get_lines", config = { bufnr = 7 } },
@@ -689,9 +603,9 @@ T["open()"]["threads a per-call delimiter into the fzf flag and script config"] 
     return child.lua_get "_G.sink_calls"
   end, { "1;first" })
 
-  local nvim_args = vim.fn.readfile(fake.nvim_args_file)
+  local nvim_args = vim.fn.readfile(fake_file "nvim_args")
   test_helpers.expect_json(nvim_args[4], { delimiter = ";", bufnr = 7 })
-  test_helpers.expect_lines(fake.args_file, { "--delimiter=;" })
+  test_helpers.expect_lines(fake_file "args", { "--delimiter=;" })
 end
 
 T["open()"]["errors and opens no window when a bundled script is missing"] = function()

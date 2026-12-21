@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+
+dir="$FAKE_FZF_DIR"
+
+# Record every argv item on its own line so tests can assert the flags fzf got
+# (for example --delimiter=). Truncate first so repeated runs start clean.
+: >"$dir/args"
+for arg in "$@"; do
+  printf '%s\n' "$arg" >>"$dir/args"
+done
+
+# Drain stdin (the source's entries, piped in by the shell command) and save
+# them line by line for assertions about what the source produced.
+cat >"$dir/stdin"
+
+# Stay alive until the test touches the release file. This keeps the picker
+# window open while a test asserts window config, notifications, etc., and
+# makes abort/resize/event cases deterministic. Give up after ~10 seconds so a
+# failed test cannot hang forever.
+for ((i = 0; i < 1000; i++)); do
+  [ -e "$dir/release" ] && break
+  sleep 0.01
+done
+
+# Print the canned selection (zero, one or many lines) so it lands in the
+# picker's sink output file, then touch the done marker the test harness waits
+# on before deleting the temp directory.
+if [ -f "$dir/emit" ]; then
+  cat "$dir/emit"
+fi
+touch "$dir/done"

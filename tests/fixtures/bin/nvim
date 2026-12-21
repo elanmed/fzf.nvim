@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+
+dir="$FAKE_FZF_DIR"
+
+# Record every argv item on its own line. For a picker script source this is
+# `-l`, the absolute script path, the servername and the JSON config blob.
+: >"$dir/nvim_args"
+for arg in "$@"; do
+  printf '%s\n' "$arg" >>"$dir/nvim_args"
+done
+
+# Write canned entry lines to stdout. The shell pipeline pipes this stdout into
+# the fake fzf's stdin, so tests can assert that script output becomes entries.
+if [ -f "$dir/nvim_out" ]; then
+  cat "$dir/nvim_out"
+fi
