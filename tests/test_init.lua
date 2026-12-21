@@ -673,8 +673,8 @@ T["global_marks()"]["opens several picks in the quickfix list"] = function()
 
   test_helpers.expect_quickfix(child, {
     items = {
-      { filename = "a.txt", lnum = 2 },
-      { filename = "b.txt", lnum = 3 },
+      { filename = "a.txt", lnum = 2, col = 1 },
+      { filename = "b.txt", lnum = 3, col = 1 },
     },
     quickfix_open = true,
   })
@@ -733,8 +733,8 @@ T["buffers()"]["opens several picks in the quickfix list"] = function()
 
   test_helpers.expect_quickfix(child, {
     items = {
-      { filename = "a.txt", lnum = 1 },
-      { filename = "b.txt", lnum = 1 },
+      { filename = "a.txt", lnum = 1, col = 1 },
+      { filename = "b.txt", lnum = 1, col = 1 },
     },
     quickfix_open = true,
   })
@@ -974,8 +974,8 @@ T["quickfix_list()"]["opens several picks in the quickfix list"] = function()
 
   test_helpers.expect_quickfix(child, {
     items = {
-      { filename = "a.txt", lnum = 2 },
-      { filename = "b.txt", lnum = 3 },
+      { filename = "a.txt", lnum = 2, col = 3 },
+      { filename = "b.txt", lnum = 3, col = 1 },
     },
     quickfix_open = true,
   })
@@ -991,7 +991,7 @@ T["quickfix_list()"]["closes the quickfix window and leaves the list intact"] = 
   })
 
   test_helpers.expect_quickfix(child, {
-    items = { { filename = "a.txt", lnum = 1 } },
+    items = { { filename = "a.txt", lnum = 1, col = 1 } },
     quickfix_open = false,
   })
 end
@@ -1278,8 +1278,8 @@ T["git_status()"]["opens several picks in the quickfix list"] = function()
 
   test_helpers.expect_quickfix(child, {
     items = {
-      { filename = "a.txt", lnum = 1 },
-      { filename = "new.txt", lnum = 1 },
+      { filename = "a.txt", lnum = 1, col = 1 },
+      { filename = "new.txt", lnum = 1, col = 1 },
     },
     quickfix_open = true,
   })
@@ -1347,6 +1347,294 @@ T["git_status()"]["restore_git_file script restores a tracked file and removes a
 
   equality(run("new.txt").code, 0)
   equality(vim.uv.fs_stat(workspace.untracked_file), nil)
+end
+
+--- @return string[]
+local function wait_for_fzf_args()
+  test_helpers.expect_eventually(function()
+    if vim.uv.fs_stat(fake_file "args") == nil then
+      return false
+    end
+    return #vim.fn.readfile(fake_file "args") > 0
+  end, true)
+  return vim.fn.readfile(fake_file "args")
+end
+
+--- @param args string[]
+--- @param prefix string
+--- @return string?
+local function fzf_bind(args, prefix)
+  for _, arg in ipairs(args) do
+    if vim.startswith(arg, "--bind=" .. prefix) then
+      return arg:sub(#"--bind=" + 1)
+    end
+  end
+  return nil
+end
+
+--- @param bind string
+--- @param marker string
+--- @return string
+local function action_command(bind, marker)
+  local after = vim.nonnil(vim.split(bind, marker, { plain = true })[2], "")
+  local close = after:find(")", 1, true)
+  return after:sub(1, vim.nonnil(close, 1) - 1)
+end
+
+--- @param token string shell-ready path token from a bind
+--- @return string
+local function raw_path(token)
+  if vim.startswith(token, "'") and vim.endswith(token, "'") then
+    return token:sub(2, -2)
+  end
+  return token
+end
+
+--- @param args string[]
+--- @return string, string ripgrep-mode and fzf-mode query files, taken from the ctrl-f bind
+local function rg_swap_paths(args)
+  local bind = vim.nonnil(fzf_bind(args, "ctrl-f:"), "")
+  local command = action_command(bind, "transform-query(")
+  local parts = vim.split(command, "echo {q} > ", { plain = true })
+  local cat = vim.split(vim.nonnil(parts[2], ""), "; cat ", { plain = true })
+  local fzf_path = vim.split(vim.nonnil(cat[2], ""), " 2>/dev/null", { plain = true })[1]
+  return raw_path(vim.nonnil(cat[1], "")), raw_path(vim.nonnil(fzf_path, ""))
+end
+
+--- @param args string[]
+--- @return string?
+local function rg_change_reload(args)
+  local bind = fzf_bind(args, "change:reload(sleep 0.05; ")
+  if bind == nil then
+    return nil
+  end
+  return action_command(bind, "sleep 0.05; ")
+end
+
+--- @param args string[]
+--- @param delimiter? string
+--- @param query? string
+--- @param extra? string[]
+--- @param bind_start? string
+--- @return string[]
+local function rg_args(args, delimiter, query, extra, bind_start)
+  local value = vim.nonnil(delimiter, "|")
+  local reload = ("nvim -l %s %s {q} %s"):format(
+    vim.fn.shellescape(
+      vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "get_rg_results.lua")
+    ),
+    vim.fn.shellescape(child.lua_get "vim.v.servername"),
+    vim.fn.shellescape(vim.json.encode { delimiter = value })
+  )
+  local rg_path, fzf_path = rg_swap_paths(args)
+  local rg_token = vim.fn.shellescape(rg_path)
+  local fzf_token = vim.fn.shellescape(fzf_path)
+  local to_fzf = "ctrl-f:unbind(change,ctrl-f)+change-prompt(fzf> )+enable-search+rebind(ctrl-r)"
+    .. "+transform-query(echo {q} > "
+    .. rg_token
+    .. "; cat "
+    .. fzf_token
+    .. " 2>/dev/null)"
+  local to_rg = "ctrl-r:unbind(ctrl-r)+change-prompt(ripgrep> )+disable-search"
+    .. "+transform-query(echo {q} > "
+    .. fzf_token
+    .. "; cat "
+    .. rg_token
+    .. " 2>/dev/null)+rebind(change,ctrl-f)+reload("
+    .. reload
+    .. ")"
+  local start = "--bind=start:unbind(ctrl-r)"
+  if bind_start ~= nil then
+    start = start .. "+" .. bind_start
+  end
+  local expected = {
+    "--delimiter=" .. value,
+    "--with-shell=/bin/sh -c",
+    "--disabled",
+    "--prompt=ripgrep> ",
+    start,
+    "--bind=change:reload(sleep 0.05; " .. reload .. ")",
+    "--bind=" .. to_fzf,
+    "--bind=" .. to_rg,
+  }
+  if query ~= nil and query ~= "" then
+    table.insert(expected, "--query=" .. query)
+  end
+  return vim.list_extend(expected, vim.nonnil(extra, {}))
+end
+
+T["rg()"] = new_set()
+
+T["rg()"]["lists ripgrep matches as path, line, column and text through the script"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  run_picker("rg", { opts = { query = "one" } })
+  local args = wait_for_fzf_args()
+
+  expect_fzf_stdin {
+    "a.txt|1|3|a one",
+    "b.txt|1|3|b one",
+    "sp ace.txt|1|7|space one",
+    "we¬ird.txt|1|7|weird one",
+  }
+  equality(args, rg_args(args, "|", "one"))
+end
+
+T["rg()"]["opens at full height"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  picker_invoked = true
+  child.lua_func(function()
+    require("fzf").rg {}
+  end)
+
+  test_helpers.expect_eventually(function()
+    local config = child.lua_func(float_window_config)
+    return config and config.height
+  end, 49)
+end
+
+T["rg()"]["edits the picked match at its line and column"] = function()
+  local workspace = make_workspace()
+  run_picker("rg", {
+    chosen = { "b.txt|2|3|b two" },
+  })
+
+  test_helpers.expect_buffer(child, { name = workspace.b_file, cursor = { 2, 2 } })
+end
+
+T["rg()"]["opens several picks in the quickfix list"] = function()
+  make_workspace()
+  run_picker("rg", {
+    chosen = { "a.txt|1|3|a one", "b.txt|2|3|b two" },
+  })
+
+  test_helpers.expect_quickfix(child, {
+    items = {
+      { filename = "a.txt", lnum = 1, col = 3 },
+      { filename = "b.txt", lnum = 2, col = 3 },
+    },
+    quickfix_open = true,
+  })
+end
+
+T["rg()"]["passes preset flags, include and exclude patterns into the script config"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  run_picker("rg", {
+    opts = {
+      query = "one",
+      flags = { "-S", "-F" },
+      include = { "^[ab]" },
+      exclude = { "^b" },
+    },
+  })
+  local args = wait_for_fzf_args()
+
+  expect_fzf_stdin { "a.txt|1|3|a one" }
+  local reload = vim.nonnil(rg_change_reload(args), "")
+  local encoded = vim.split(reload, "{q} ", { plain = true })[2]
+  equality(vim.json.decode(vim.nonnil(encoded, ""):sub(2, -2)), {
+    flags = { "-S", "-F" },
+    include = { "^[ab]" },
+    exclude = { "^b" },
+    delimiter = "|",
+  })
+end
+
+T["rg()"]["toggles between ripgrep and fzf modes with the query preserved"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  run_picker("rg", { opts = { query = "one" } })
+  local args = wait_for_fzf_args()
+  local rg_path, fzf_path = rg_swap_paths(args)
+  assert(rg_path ~= "" and fzf_path ~= "", "no query swap paths")
+
+  --- @param bind string
+  --- @param query string
+  --- @return string
+  local function transform(bind, query)
+    local command = table.concat(
+      vim.split(action_command(bind, "transform-query("), "{q}", { plain = true }),
+      vim.fn.shellescape(query)
+    )
+    local result = vim.system({ "sh", "-c", command }, { text = true }):wait()
+    return vim.trim(result.stdout)
+  end
+
+  local to_fzf = vim.nonnil(fzf_bind(args, "ctrl-f:"), "")
+  local to_rg = vim.nonnil(fzf_bind(args, "ctrl-r:"), "")
+  equality(transform(to_fzf, "one"), "")
+  equality(vim.fn.readfile(rg_path), { "one" })
+  equality(transform(to_rg, ""), "one")
+end
+
+T["rg()"]["starts with an initial query and the start binding"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  run_picker("rg", { opts = { query = "one", bind_start = "backward-char" } })
+  local args = wait_for_fzf_args()
+
+  equality(args, rg_args(args, "|", "one", {}, "backward-char"))
+  equality(fzf_bind(args, "start:"), "start:unbind(ctrl-r)+backward-char")
+  expect_fzf_stdin {
+    "a.txt|1|3|a one",
+    "b.txt|1|3|b one",
+    "sp ace.txt|1|7|space one",
+    "we¬ird.txt|1|7|weird one",
+  }
+end
+
+T["rg()"]["threads a per-call delimiter into the script, the fzf flag and the sinks"] = function()
+  local workspace = make_workspace()
+  run_picker("rg", {
+    chosen = { "b.txt;2;3;b two" },
+    opts = { delimiter = ";" },
+  })
+  local args = wait_for_fzf_args()
+
+  equality(args[1], "--delimiter=;")
+  local reload = vim.nonnil(rg_change_reload(args), "")
+  local encoded = vim.split(reload, "{q} ", { plain = true })[2]
+  equality(vim.json.decode(vim.nonnil(encoded, ""):sub(2, -2)), { delimiter = ";" })
+  test_helpers.expect_buffer(child, { name = workspace.b_file, cursor = { 2, 2 } })
+end
+
+T["rg()"]["passes caller options through to fzf"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  run_picker("rg", { opts = { options = { "--multi", "--preview='cat {1}'" } } })
+  local args = wait_for_fzf_args()
+
+  equality(args, rg_args(args, "|", "", { "--multi", "--preview=cat {1}" }))
+end
+
+T["rg()"]["reads the query from the config when the script gets no positional query"] = function()
+  local workspace = make_workspace()
+  local script = vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "get_rg_results.lua")
+  local config = vim.json.encode { delimiter = "|", query = "one" }
+  local result = vim
+    .system({ vim.v.progpath, "-l", script, "unused", config }, { cwd = workspace.dir, text = true })
+    :wait()
+
+  equality(vim.split(result.stdout, "\n", { plain = true, trimempty = true }), {
+    "a.txt|1|3|a one",
+    "b.txt|1|3|b one",
+    "sp ace.txt|1|7|space one",
+    "we¬ird.txt|1|7|weird one",
+  })
+end
+
+T["rg()"]["warns and opens no window when rg is missing"] = function()
+  child.lua [[vim.env.PATH = "/nonexistent"]]
+  run_picker "rg"
+
+  test_helpers.expect_eventually(function()
+    return test_helpers.get_calls(child, "notifications")
+  end, {
+    { name = "notify", args = { "[fzf-nvim]: rg binary not found", vim.log.levels.WARN } },
+  })
+  expect_no_picker()
 end
 
 return T

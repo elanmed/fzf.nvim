@@ -113,7 +113,7 @@ M.expect_buffer = MiniTest.new_expectation(
 )
 
 --- @param child any
---- @return { items: { filename: string?, lnum: integer }[], quickfix_open: boolean }
+--- @return { items: { filename: string?, lnum: integer, col: integer }[], quickfix_open: boolean }
 M.quickfix_state = function(child)
   return child.lua_func(function()
     local items = {}
@@ -121,6 +121,7 @@ M.quickfix_state = function(child)
       table.insert(items, {
         filename = vim.fs.relpath(vim.fs.abspath ".", vim.fn.bufname(item.bufnr)),
         lnum = item.lnum,
+        col = item.col,
       })
     end
     local quickfix_open = false

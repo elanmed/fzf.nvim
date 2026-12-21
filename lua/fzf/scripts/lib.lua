@@ -2,6 +2,7 @@
 --- @field connect fun(servername: string): integer
 --- @field config fun(): table<string, any>
 --- @field sanitize fun(content: string, delimiter: string): string
+--- @field entry fun(fields: string[], delimiter: string): string
 --- @field write_entry fun(fields: string[], delimiter: string)
 --- @field relative_path fun(file: string, cwd: string): string?
 --- @field default_delimiter string
@@ -56,11 +57,18 @@ end
 
 --- @param fields string[]
 --- @param delimiter string
-M.write_entry = function(fields, delimiter)
+--- @return string
+M.entry = function(fields, delimiter)
   local sanitized = vim.tbl_map(function(field)
     return M.sanitize(field, delimiter)
   end, fields)
-  io.write(table.concat(sanitized, delimiter) .. "\n")
+  return table.concat(sanitized, delimiter)
+end
+
+--- @param fields string[]
+--- @param delimiter string
+M.write_entry = function(fields, delimiter)
+  io.write(M.entry(fields, delimiter) .. "\n")
 end
 
 return M

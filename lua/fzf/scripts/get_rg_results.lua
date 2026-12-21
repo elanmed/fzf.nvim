@@ -1,0 +1,67 @@
+--- @type FzfScriptLib
+local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
+
+local config = lib.config()
+local delimiter = config.delimiter
+local query = vim.nonnil(config.query, "")
+if #arg > 2 then
+  query = vim.nonnil(arg[2], query)
+end
+
+--- @param patterns string[]?
+--- @return vim.regex?
+local compile = function(patterns)
+  if patterns == nil or #patterns == 0 then
+    return nil
+  end
+  return vim.regex(table.concat(patterns, [[\|]]))
+end
+
+--- @param regex vim.regex?
+--- @param entry string
+--- @return boolean
+local matches = function(regex, entry)
+  if regex == nil then
+    return false
+  end
+  return regex:match_str(entry) ~= nil
+end
+
+local include = compile(config.include)
+local exclude = compile(config.exclude)
+
+local args = {
+  "rg",
+  "--field-match-separator",
+  delimiter,
+  "--column",
+  "--null",
+  "--color=never",
+}
+vim.list_extend(args, vim.nonnil(config.flags, {}))
+vim.list_extend(args, { "--", query })
+local result = vim.system(args, { text = true }):wait()
+if result.code >= 2 then
+  io.stderr:write(vim.nonnil(result.stderr, ""))
+else
+  local entries = {}
+  for _, line in ipairs(vim.split(result.stdout, "\n", { plain = true, trimempty = true })) do
+    local parts = vim.split(line, "\0", { plain = true })
+    local fields = vim.split(vim.nonnil(parts[2], ""), delimiter, { plain = true })
+    local entry = lib.entry({
+      vim.nonnil(parts[1], ""),
+      vim.nonnil(fields[1], ""),
+      vim.nonnil(fields[2], ""),
+      table.concat(fields, delimiter, 3),
+    }, delimiter)
+    if (include == nil or matches(include, entry)) and not matches(exclude, entry) then
+      table.insert(entries, entry)
+    end
+  end
+  table.sort(entries)
+  for _, entry in ipairs(entries) do
+    io.write(entry .. "\n")
+  end
+end
+
+pcall(vim.fn.serverstop, vim.v.servername)

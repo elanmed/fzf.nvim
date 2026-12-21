@@ -34,17 +34,25 @@ local resolve_script = function(name)
   return vim.api.nvim_get_runtime_file(relative, false)[1]
 end
 
---- @param path string
---- @param config table<string, any>
+--- @class FzfScriptCommand
+--- @field path string
+--- @field config table<string, any>
+--- @field query? string shell-ready argument placed before the config, e.g. "{q}"
+
+--- @param spec FzfScriptCommand
 --- @return string
-local script_command = function(path, config)
-  return table.concat({
+local script_command = function(spec)
+  local parts = {
     "nvim",
     "-l",
-    vim.fn.shellescape(path),
+    vim.fn.shellescape(spec.path),
     vim.fn.shellescape(vim.v.servername),
-    vim.fn.shellescape(vim.json.encode(config)),
-  }, " ")
+  }
+  if spec.query ~= nil then
+    table.insert(parts, spec.query)
+  end
+  table.insert(parts, vim.fn.shellescape(vim.json.encode(spec.config)))
+  return table.concat(parts, " ")
 end
 
 --- @param entries string[]
@@ -58,17 +66,26 @@ end
 --- @field config? table<string, any>
 --- @field delimiter string
 
+--- @param name string bundled script name
+--- @return string? resolved path, nil after notifying when missing
+local bundled_script = function(name)
+  local path = resolve_script(name)
+  if path == nil then
+    notify(vim.log.levels.ERROR, "script not found: %s", name)
+  end
+  return path
+end
+
 --- @param spec FzfShippedCommand
 --- @return string?
 local bundled_command = function(spec)
-  local path = resolve_script(spec.name)
+  local path = bundled_script(spec.name)
   if path == nil then
-    notify(vim.log.levels.ERROR, "script not found: %s", spec.name)
     return nil
   end
   local config =
     vim.tbl_extend("force", vim.nonnil(spec.config, {}), { delimiter = spec.delimiter })
-  return script_command(path, config)
+  return script_command { path = path, config = config }
 end
 
 --- @param source string|string[]|FzfScriptSource?
@@ -313,7 +330,7 @@ M.script = function(path, config)
   end
   local script_config =
     vim.tbl_extend("force", { delimiter = DEFAULT_DELIMITER }, defaults, vim.nonnil(config, {}))
-  return script_command(vim.nonnil(resolved, path), script_config)
+  return script_command { path = vim.nonnil(resolved, path), config = script_config }
 end
 
 --- @param entry string
@@ -602,6 +619,88 @@ M.git_status = function(opts)
       }
     end,
   })
+end
+
+--- @class FzfRgOpts : FzfPickerOpts
+--- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
+--- @field query? string initial query
+--- @field include? string[] regexes a result entry must match to be listed
+--- @field exclude? string[] regexes a result entry must not match
+--- @field bind_start? string fzf action run on start, e.g. "backward-char"
+
+--- @param opts? FzfRgOpts
+M.rg = function(opts)
+  cb_async(function()
+    if not warn_if_missing "rg" then
+      return
+    end
+
+    local picker_opts = vim.nonnil(opts, {})
+    local delimiter = vim.nonnil(picker_opts.delimiter, DEFAULT_DELIMITER)
+    local path = bundled_script "get_rg_results"
+    if path == nil then
+      return
+    end
+
+    local config = {
+      flags = picker_opts.flags,
+      include = picker_opts.include,
+      exclude = picker_opts.exclude,
+      delimiter = delimiter,
+    }
+    local reload = script_command { path = path, config = config, query = "{q}" }
+    local start = "start:unbind(ctrl-r)"
+    if picker_opts.bind_start ~= nil then
+      start = start .. "+" .. picker_opts.bind_start
+    end
+    local rg_query_file = vim.fn.shellescape(vim.fn.tempname())
+    local fzf_query_file = vim.fn.shellescape(vim.fn.tempname())
+    local to_fzf = (
+      "ctrl-f:unbind(change,ctrl-f)"
+      .. "+change-prompt(fzf> )"
+      .. "+enable-search"
+      .. "+rebind(ctrl-r)"
+      .. "+transform-query(echo {q} > %s; cat %s 2>/dev/null)"
+    ):format(rg_query_file, fzf_query_file)
+    local to_rg = (
+      "ctrl-r:unbind(ctrl-r)"
+      .. "+change-prompt(ripgrep> )"
+      .. "+disable-search"
+      .. "+transform-query(echo {q} > %s; cat %s 2>/dev/null)"
+      .. "+rebind(change,ctrl-f)"
+      .. "+reload(%s)"
+    ):format(fzf_query_file, rg_query_file, reload)
+
+    local query = vim.nonnil(picker_opts.query, "")
+    local options = {
+      "--with-shell='/bin/sh -c'",
+      "--disabled",
+      "--prompt=" .. vim.fn.shellescape "ripgrep> ",
+      "--bind=" .. vim.fn.shellescape(start),
+      "--bind=" .. vim.fn.shellescape("change:reload(sleep 0.05; " .. reload .. ")"),
+      "--bind=" .. vim.fn.shellescape(to_fzf),
+      "--bind=" .. vim.fn.shellescape(to_rg),
+    }
+    if query ~= "" then
+      table.insert(options, "--query=" .. vim.fn.shellescape(query))
+    end
+    M.open {
+      source = script_command {
+        path = path,
+        config = config,
+        query = vim.fn.shellescape(query),
+      },
+      options = vim.list_extend(vim.list_extend({}, options), vim.nonnil(picker_opts.options, {})),
+      delimiter = delimiter,
+      height = vim.nonnil(picker_opts.height, 1),
+      sinklist = file_sinklist {
+        delimiter = delimiter,
+        filename_index = 1,
+        lnum_index = 2,
+        col_index = 3,
+      },
+    }
+  end)()
 end
 
 return M
