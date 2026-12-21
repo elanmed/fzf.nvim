@@ -25,6 +25,7 @@ A spec at `docs/fzf/spec.md` for turning the user's `lua/feature_complete/shell_
 
 ## Decisions so far
 
+- [Command history picker](issues/13-command-history-picker.md): `command_history(opts)` lists the 15 most recent command-line history entries newest first via the bundled `get_command_history` script (RPC to the parent history); a pick re-runs it via feedkeys; no default fzf flags — the caller passes preview and action options.
 - [Registers picker](issues/12-registers-picker.md): `registers(opts)` lists the numbered registers via `get_registers` as `number|value`; a pick sets the unnamed and `+` registers; no default fzf flags — the caller passes preview and action options.
 - [Buffers picker](issues/11-buffers-picker.md): `buffers(opts)` lists listed, loaded buffers inside the working directory via `get_buffers` as `bufnr|relative-path`; one pick edits the file, several fill the quickfix list; no default fzf flags — `delete_buffer` (default `bufnr = "{1}"`) and `get_buffers` are referenceable via `script()`.
 - [Global marks picker](issues/10-global-marks-picker.md): `global_marks(opts)` lists uppercase global marks inside the working directory via `global_marks` as `name|line|relative-path`; one pick jumps, several fill the quickfix list; no default fzf flags — the caller passes preview, multi-select and action binds through `options`.

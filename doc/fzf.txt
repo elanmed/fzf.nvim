@@ -25,6 +25,8 @@ FEATURES                                                        *fzf-features*
   multiple picks fill the quickfix list.
 - `registers()` — yank a numbered register to the unnamed and clipboard
   registers.
+- `command_history()` — pick a recent command-line history entry and re-run
+  it.
 
 ------------------------------------------------------------------------------
 SCRIPTS                                                          *fzf-scripts*
@@ -39,6 +41,8 @@ Referenceable through `script(name)`:
 - `get_buffers` — list listed, loaded buffers in the working directory as
   `bufnr|relative-path`.
 - `get_registers` — list numbered registers as `number|value`.
+- `get_command_history` — list recent command-line history entries, newest
+  first.
 
 ------------------------------------------------------------------------------
 API                                                                  *fzf-api*
@@ -73,6 +77,9 @@ API                                                                  *fzf-api*
     
     --- @param opts? FzfPickerOpts
     M.registers = function(opts)
+    
+    --- @param opts? FzfPickerOpts
+    M.command_history = function(opts)
     
     --- @param path string path to a script, or a bundled script name
     --- @param config? table<string, any>

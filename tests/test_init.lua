@@ -801,4 +801,71 @@ T["registers()"]["passes caller options through to fzf"] = function()
   expect_fzf_args { "--delimiter=|", "--multi", "--preview=echo {2}" }
 end
 
+T["command_history()"] = new_set()
+
+T["command_history()"]["lists the 15 most recent command-line history entries newest first through the script"] = function()
+  child.lua_func(function()
+    vim.fn.histdel "cmd"
+    for i = 1, 17 do
+      vim.fn.histadd("cmd", ("cmd-%d"):format(i))
+    end
+  end)
+  prefer_real_nvim()
+  run_picker "command_history"
+
+  expect_fzf_stdin {
+    "cmd-17",
+    "cmd-16",
+    "cmd-15",
+    "cmd-14",
+    "cmd-13",
+    "cmd-12",
+    "cmd-11",
+    "cmd-10",
+    "cmd-9",
+    "cmd-8",
+    "cmd-7",
+    "cmd-6",
+    "cmd-5",
+    "cmd-4",
+    "cmd-3",
+  }
+  expect_fzf_args { "--delimiter=|" }
+  expect_no_picker()
+end
+
+T["command_history()"]["re-runs the chosen command on the command line"] = function()
+  child.lua_func(function()
+    vim.fn.histdel "cmd"
+    vim.fn.histadd("cmd", "let g:command_history_picked = 'yes'")
+    vim.g.command_history_picked = ""
+  end)
+  run_picker("command_history", {
+    source = { "let g:command_history_picked = 'yes'" },
+    chosen = { "let g:command_history_picked = 'yes'" },
+  })
+
+  test_helpers.expect_eventually(function()
+    return child.lua_get "vim.g.command_history_picked"
+  end, "yes")
+  expect_fzf_args { "--delimiter=|" }
+end
+
+T["command_history()"]["passes caller options through to fzf"] = function()
+  child.lua_func(function()
+    vim.fn.histdel "cmd"
+    vim.fn.histadd("cmd", "echo 1")
+  end)
+  run_picker("command_history", {
+    source = { "echo 1" },
+    chosen = { "echo 1" },
+    opts = { options = { "--multi", "--preview='echo {1}'" } },
+  })
+
+  expect_fzf_stdin { "echo 1" }
+  expect_fzf_args { "--delimiter=|", "--multi", "--preview=echo {1}" }
+  local nvim_args = vim.fn.readfile(fake_file "nvim_args")
+  test_helpers.expect_json(nvim_args[4], { delimiter = "|", limit = 15 })
+end
+
 return T

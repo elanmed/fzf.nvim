@@ -1,6 +1,7 @@
 local M = {}
 
 local DEFAULT_DELIMITER = "|"
+local COMMAND_HISTORY_LIMIT = 15
 
 --- @param level vim.log.levels
 --- @param msg string
@@ -359,6 +360,7 @@ end
 
 --- @class FzfBundledPickerSpec
 --- @field script string
+--- @field config? table<string, any>
 --- @field make_sinks fun(delimiter: string): FzfPickerSinks
 
 --- @param opts? FzfPickerOpts
@@ -366,7 +368,7 @@ end
 local bundled_picker = function(opts, spec)
   local picker_opts = vim.nonnil(opts, {})
   local delimiter = vim.nonnil(picker_opts.delimiter, DEFAULT_DELIMITER)
-  local source = bundled_command { name = spec.script, delimiter = delimiter }
+  local source = bundled_command { name = spec.script, config = spec.config, delimiter = delimiter }
   if source == nil then
     return
   end
@@ -425,6 +427,21 @@ M.registers = function(opts)
           local value = vim.fn.getreg(reg)
           vim.fn.setreg("", value)
           vim.fn.setreg("+", value)
+        end,
+      }
+    end,
+  })
+end
+
+--- @param opts? FzfPickerOpts
+M.command_history = function(opts)
+  bundled_picker(opts, {
+    script = "get_command_history",
+    config = { limit = COMMAND_HISTORY_LIMIT },
+    make_sinks = function()
+      return {
+        sink = function(entry)
+          vim.api.nvim_feedkeys(":" .. entry .. "\n", "n", false)
         end,
       }
     end,
