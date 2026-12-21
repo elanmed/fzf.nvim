@@ -27,6 +27,8 @@ FEATURES                                                        *fzf-features*
   registers.
 - `command_history()` — pick a recent command-line history entry and re-run
   it.
+- `quickfix_list()` — jump to an entry in the current quickfix list,
+  previewing the file with `bat`; multiple picks fill the quickfix list.
 
 ------------------------------------------------------------------------------
 SCRIPTS                                                          *fzf-scripts*
@@ -43,6 +45,8 @@ Referenceable through `script(name)`:
 - `get_registers` — list numbered registers as `number|value`.
 - `get_command_history` — list recent command-line history entries, newest
   first.
+- `get_qf_list` — list the current quickfix entries as
+  `path|line|column|text`.
 
 ------------------------------------------------------------------------------
 API                                                                  *fzf-api*
@@ -80,6 +84,9 @@ API                                                                  *fzf-api*
     
     --- @param opts? FzfPickerOpts
     M.command_history = function(opts)
+    
+    --- @param opts? FzfPickerOpts
+    M.quickfix_list = function(opts)
     
     --- @param path string path to a script, or a bundled script name
     --- @param config? table<string, any>

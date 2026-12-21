@@ -25,6 +25,7 @@ A spec at `docs/fzf/spec.md` for turning the user's `lua/feature_complete/shell_
 
 ## Decisions so far
 
+- [Quickfix list picker](issues/14-quickfix-list-picker.md): `quickfix_list(opts)` closes the quickfix window and lists the current quickfix entries as `path|line|column|text` through the bundled `get_qf_list` script — entries outside the working directory keep their absolute path, unfiled ones are skipped, and a missing line or column falls back to 1; the picker owns `--multi` and the hardcoded `bat` preview, warns when `bat` is missing, one pick jumps to the file and column, several fill the quickfix list.
 - [Command history picker](issues/13-command-history-picker.md): `command_history(opts)` lists the 15 most recent command-line history entries newest first via the bundled `get_command_history` script (RPC to the parent history); a pick re-runs it via feedkeys; no default fzf flags — the caller passes preview and action options.
 - [Registers picker](issues/12-registers-picker.md): `registers(opts)` lists the numbered registers via `get_registers` as `number|value`; a pick sets the unnamed and `+` registers; no default fzf flags — the caller passes preview and action options.
 - [Buffers picker](issues/11-buffers-picker.md): `buffers(opts)` lists listed, loaded buffers inside the working directory via `get_buffers` as `bufnr|relative-path`; one pick edits the file, several fill the quickfix list; no default fzf flags — `delete_buffer` (default `bufnr = "{1}"`) and `get_buffers` are referenceable via `script()`.

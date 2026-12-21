@@ -4,11 +4,11 @@
 
 **Blocked by:** 09 (Script bridge and entry parsing)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `quickfix_list()` lists the current quickfix entries as file, line, column and text
-- [ ] the preview shows the file at that line, and a missing `bat` warns without blocking the picker
-- [ ] one pick jumps to the file and position; several open in the quickfix list
-- [ ] the picker is exported, its README section and regenerated vimdoc
-- [ ] tests assert the listed entries, the preview flag and the jump
-- [ ] `make test`, `make lint`, `make format` pass
+- [x] `quickfix_list()` lists the current quickfix entries as file, line, column and text
+- [x] the preview shows the file at that line, and a missing `bat` warns without blocking the picker
+- [x] one pick jumps to the file and position; several open in the quickfix list
+- [x] the picker is exported, its README section and regenerated vimdoc
+- [x] tests assert the listed entries, the preview flag and the jump
+- [x] `make test`, `make lint`, `make format` pass

@@ -111,6 +111,18 @@ local executable = function(binary)
   return false
 end
 
+--- @async
+--- @param binary string
+--- @return boolean
+local warn_if_missing = function(binary)
+  local available = executable(binary)
+  ensure_main_loop()
+  if not available then
+    notify(vim.log.levels.WARN, "%s binary not found", binary)
+  end
+  return available
+end
+
 --- @param path string
 --- @return vim.async.Task<string?, string[]?>
 local read_lines = function(path)
@@ -179,10 +191,7 @@ local augroup = vim.api.nvim_create_augroup("fzf-nvim", { clear = true })
 --- @param opts FzfOpenOpts
 --- @return boolean
 local open_async = function(opts)
-  local fzf_available = executable "fzf"
-  ensure_main_loop()
-  if not fzf_available then
-    notify(vim.log.levels.WARN, "fzf binary not found")
+  if not warn_if_missing "fzf" then
     return false
   end
 
@@ -313,10 +322,23 @@ M.parse_entry = function(entry, delimiter)
   return vim.split(entry, vim.nonnil(delimiter, DEFAULT_DELIMITER), { plain = true })
 end
 
---- @class FzfFileSinklistOpts
---- @field delimiter string
+--- @class FzfFileFields
 --- @field filename_index integer
 --- @field lnum_index? integer
+--- @field col_index? integer
+
+--- @param fields string[]
+--- @param index integer?
+--- @return integer
+local field_position = function(fields, index)
+  if index == nil then
+    return 1
+  end
+  return math.max(1, vim.nonnil(tonumber(fields[index]), 1))
+end
+
+--- @class FzfFileSinklistOpts : FzfFileFields
+--- @field delimiter string
 
 --- @param opts FzfFileSinklistOpts
 --- @return fun(entries: string[])
@@ -324,19 +346,16 @@ local file_sinklist = function(opts)
   return function(entries)
     local picks = vim.tbl_map(function(entry)
       local fields = M.parse_entry(entry, opts.delimiter)
-      local lnum = 1
-      if opts.lnum_index ~= nil then
-        lnum = vim.nonnil(tonumber(fields[opts.lnum_index]), 1)
-      end
       return {
         filename = fields[opts.filename_index],
-        lnum = lnum,
+        lnum = field_position(fields, opts.lnum_index),
+        col = field_position(fields, opts.col_index),
       }
     end, entries)
     if #picks == 1 then
       vim.cmd.edit(vim.fn.fnameescape(picks[1].filename))
       if opts.lnum_index ~= nil then
-        vim.api.nvim_win_set_cursor(0, { picks[1].lnum, 0 })
+        vim.api.nvim_win_set_cursor(0, { picks[1].lnum, picks[1].col - 1 })
       end
       return
     end
@@ -345,7 +364,7 @@ local file_sinklist = function(opts)
       return {
         filename = pick.filename,
         lnum = pick.lnum,
-        col = 0,
+        col = pick.col,
         text = pick.filename,
       }
     end, picks)
@@ -361,6 +380,7 @@ end
 --- @class FzfBundledPickerSpec
 --- @field script string
 --- @field config? table<string, any>
+--- @field options? string[] picker flags, passed to fzf before the caller's options
 --- @field make_sinks fun(delimiter: string): FzfPickerSinks
 
 --- @param opts? FzfPickerOpts
@@ -373,10 +393,14 @@ local bundled_picker = function(opts, spec)
     return
   end
 
+  local options = vim.list_extend(
+    vim.list_extend({}, vim.nonnil(spec.options, {})),
+    vim.nonnil(picker_opts.options, {})
+  )
   local sinks = spec.make_sinks(delimiter)
   M.open {
     source = source,
-    options = picker_opts.options,
+    options = options,
     delimiter = delimiter,
     height = picker_opts.height,
     sink = sinks.sink,
@@ -384,22 +408,23 @@ local bundled_picker = function(opts, spec)
   }
 end
 
---- @class FzfFilePickerSpec
+--- @class FzfFilePickerSpec : FzfFileFields
 --- @field script string
---- @field filename_index integer
---- @field lnum_index? integer
+--- @field options? string[] picker flags, passed to fzf before the caller's options
 
 --- @param opts? FzfPickerOpts
 --- @param spec FzfFilePickerSpec
 local file_picker = function(opts, spec)
   bundled_picker(opts, {
     script = spec.script,
+    options = spec.options,
     make_sinks = function(delimiter)
       return {
         sinklist = file_sinklist {
           delimiter = delimiter,
           filename_index = spec.filename_index,
           lnum_index = spec.lnum_index,
+          col_index = spec.col_index,
         },
       }
     end,
@@ -446,6 +471,27 @@ M.command_history = function(opts)
       }
     end,
   })
+end
+
+local quickfix_list_options = {
+  "--multi",
+  [[--preview='bat --style=numbers --color=always {1} --highlight-line {2}']],
+  [[--preview-window='+{2}/3']],
+}
+
+--- @param opts? FzfPickerOpts
+M.quickfix_list = function(opts)
+  vim.cmd.cclose()
+  cb_async(function()
+    warn_if_missing "bat"
+    file_picker(opts, {
+      script = "get_qf_list",
+      options = quickfix_list_options,
+      filename_index = 1,
+      lnum_index = 2,
+      col_index = 3,
+    })
+  end)()
 end
 
 return M

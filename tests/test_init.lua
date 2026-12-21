@@ -868,4 +868,150 @@ T["command_history()"]["passes caller options through to fzf"] = function()
   test_helpers.expect_json(nvim_args[4], { delimiter = "|", limit = 15 })
 end
 
+--- @param items vim.quickfix.entry[]
+local function set_quickfix(items)
+  child.lua_func(function(entries)
+    vim.fn.setqflist(entries)
+  end, items)
+end
+
+T["quickfix_list()"] = new_set()
+
+T["quickfix_list()"]["lists the quickfix entries as file, line, column and text through the script"] = function()
+  local workspace = make_workspace()
+  set_quickfix {
+    { filename = workspace.a_file, lnum = 2, col = 3, text = "a two" },
+    { filename = workspace.b_file, lnum = 3, col = 1, text = "b|three" },
+  }
+  prefer_real_nvim()
+  run_picker "quickfix_list"
+
+  expect_fzf_stdin { "a.txt|2|3|a two", "b.txt|3|1|b¬three" }
+  expect_no_picker()
+end
+
+T["quickfix_list()"]["lists an entry outside the working directory by its absolute path"] = function()
+  local workspace = make_workspace()
+  set_quickfix {
+    { filename = workspace.a_file, lnum = 2, col = 3, text = "a two" },
+    { filename = workspace.outside_file, lnum = 1, col = 1, text = "outside one" },
+  }
+  prefer_real_nvim()
+  run_picker "quickfix_list"
+
+  expect_fzf_stdin { "a.txt|2|3|a two", workspace.outside_file .. "|1|1|outside one" }
+  expect_no_picker()
+end
+
+T["quickfix_list()"]["skips entries with no file"] = function()
+  local workspace = make_workspace()
+  set_quickfix {
+    { filename = workspace.a_file, lnum = 2, col = 3, text = "a two" },
+    { pattern = "a two", text = "unfiled" },
+  }
+  prefer_real_nvim()
+  run_picker "quickfix_list"
+
+  expect_fzf_stdin { "a.txt|2|3|a two" }
+  expect_no_picker()
+end
+
+T["quickfix_list()"]["falls back to the first line and column when an entry has no position"] = function()
+  local workspace = make_workspace()
+  child.lua_func(function(ws)
+    vim.cmd.edit(vim.fn.fnameescape(ws.a_file))
+    vim.api.nvim_win_set_cursor(0, { 3, 0 })
+  end, workspace)
+  run_picker("quickfix_list", {
+    source = { "a.txt|0|0|a one" },
+    chosen = { "a.txt|0|0|a one" },
+  })
+
+  test_helpers.expect_buffer(child, { name = workspace.a_file, cursor = { 1, 0 } })
+end
+
+T["quickfix_list()"]["jumps to the file and column on a single pick"] = function()
+  local workspace = make_workspace()
+  run_picker("quickfix_list", {
+    source = { "a.txt|2|3|a two" },
+    chosen = { "a.txt|2|3|a two" },
+  })
+
+  test_helpers.expect_buffer(child, { name = workspace.a_file, cursor = { 2, 2 } })
+end
+
+T["quickfix_list()"]["adds multi-select and bat preview flags before the caller options"] = function()
+  local workspace = make_workspace()
+  run_picker("quickfix_list", {
+    source = { "a.txt|2|3|a two" },
+    chosen = { "a.txt|2|3|a two" },
+    opts = { options = { "--bind='tab:select+up'" } },
+  })
+
+  test_helpers.expect_buffer(child, { name = workspace.a_file, cursor = { 2, 2 } })
+  expect_fzf_args {
+    "--delimiter=|",
+    "--multi",
+    "--preview=bat --style=numbers --color=always {1} --highlight-line {2}",
+    "--preview-window=+{2}/3",
+    "--bind=tab:select+up",
+  }
+end
+
+T["quickfix_list()"]["opens several picks in the quickfix list"] = function()
+  make_workspace()
+  local entries = { "a.txt|2|3|a two", "b.txt|3|1|b three" }
+  run_picker("quickfix_list", { source = entries, chosen = entries })
+
+  test_helpers.expect_quickfix(child, {
+    items = {
+      { filename = "a.txt", lnum = 2 },
+      { filename = "b.txt", lnum = 3 },
+    },
+    quickfix_open = true,
+  })
+end
+
+T["quickfix_list()"]["closes the quickfix window and leaves the list intact"] = function()
+  local workspace = make_workspace()
+  set_quickfix { { filename = workspace.a_file, lnum = 1, col = 1, text = "a one" } }
+  child.cmd "copen"
+  run_picker("quickfix_list", {
+    source = { "a.txt|2|3|a two" },
+    chosen = { "a.txt|2|3|a two" },
+  })
+
+  test_helpers.expect_quickfix(child, {
+    items = { { filename = "a.txt", lnum = 1 } },
+    quickfix_open = false,
+  })
+end
+
+T["quickfix_list()"]["warns but still opens the picker when bat is missing"] = function()
+  local workspace = make_workspace()
+  child.lua_func(function()
+    local fs_access = vim.uv.fs_access
+    require("tests._helpers").mock_child(vim.uv, {
+      fs_access = function(path, mode, callback)
+        if vim.fs.basename(path) == "bat" then
+          callback "ENOENT"
+          return
+        end
+        return fs_access(path, mode, callback)
+      end,
+    })
+  end)
+  run_picker("quickfix_list", {
+    source = { "a.txt|2|3|a two" },
+    chosen = { "a.txt|2|3|a two" },
+  })
+
+  test_helpers.expect_buffer(child, { name = workspace.a_file, cursor = { 2, 2 } })
+  test_helpers.expect_eventually(function()
+    return test_helpers.get_calls(child, "notifications")
+  end, {
+    { name = "notify", args = { "[fzf-nvim]: bat binary not found", vim.log.levels.WARN } },
+  })
+end
+
 return T
