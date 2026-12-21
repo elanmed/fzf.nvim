@@ -82,6 +82,37 @@ end, function(path, expected)
 end)
 
 --- @param child any
+--- @return { name: string, cursor: integer[] }
+M.buffer_state = function(child)
+  return child.lua_func(function()
+    return {
+      name = vim.api.nvim_buf_get_name(0),
+      cursor = vim.api.nvim_win_get_cursor(0),
+    }
+  end)
+end
+
+M.expect_buffer = MiniTest.new_expectation(
+  "current buffer matching value",
+  function(child, expected)
+    return vim.wait(1000, function()
+      local state = M.buffer_state(child)
+      if state.name ~= expected.name then
+        return false
+      end
+      return expected.cursor == nil or vim.deep_equal(state.cursor, expected.cursor)
+    end, 10)
+  end,
+  function(child, expected)
+    return string.format(
+      "Observed: %s\nExpected: %s",
+      vim.inspect(M.buffer_state(child)),
+      vim.inspect(expected)
+    )
+  end
+)
+
+--- @param child any
 --- @return { items: { filename: string?, lnum: integer }[], quickfix_open: boolean }
 M.quickfix_state = function(child)
   return child.lua_func(function()
