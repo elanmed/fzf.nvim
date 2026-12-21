@@ -8,6 +8,6 @@
 
 - [ ] `quickfix_stack()` lists each list by number, title, size and first item
 - [ ] the pick makes that list current and opens the quickfix window
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests assert the stack listing and the current list after the pick
 - [ ] `make test`, `make lint`, `make format` pass

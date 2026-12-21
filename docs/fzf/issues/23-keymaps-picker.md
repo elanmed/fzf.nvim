@@ -8,6 +8,6 @@
 
 - [ ] `keymaps()` lists mappings with mode, left-hand side and description
 - [ ] the pick leaves the mapping's right-hand side ready on the command line
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests assert the listing and the command line after the pick
 - [ ] `make test`, `make lint`, `make format` pass

@@ -9,6 +9,6 @@
 - [ ] `buffers()` lists listed, loaded buffers as relative paths, skipping unnamed ones
 - [ ] one pick edits the file; several open in the quickfix list
 - [ ] `ctrl-x` deletes the buffer under the cursor and refreshes the list
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests assert the jump, the quickfix list and the delete action
 - [ ] `make test`, `make lint`, `make format` pass

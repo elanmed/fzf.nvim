@@ -8,6 +8,6 @@
 
 - [ ] `search_history()` lists recent search history entries, newest first
 - [ ] the pick puts the chosen pattern on the search prompt
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests assert the listing and the search line after the pick
 - [ ] `make test`, `make lint`, `make format` pass

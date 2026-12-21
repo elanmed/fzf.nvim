@@ -50,16 +50,20 @@ local entries_command = function(entries)
   return ("echo %s"):format(vim.fn.shellescape(table.concat(entries, "\n")))
 end
 
---- @param script_source FzfScriptSource
---- @param delimiter string
+--- @class FzfShippedCommand
+--- @field name string
+--- @field config? table<string, any>
+--- @field delimiter string
+
+--- @param spec FzfShippedCommand
 --- @return string?
-local script_source_command = function(script_source, delimiter)
-  local path = resolve_script(script_source.script)
+local shipped_command = function(spec)
+  local path = resolve_script(spec.name)
   if path == nil then
-    notify(vim.log.levels.ERROR, "script not found: %s", script_source.script)
+    notify(vim.log.levels.ERROR, "script not found: %s", spec.name)
     return nil
   end
-  local config = vim.tbl_extend("force", script_source.config or {}, { delimiter = delimiter })
+  local config = vim.tbl_extend("force", spec.config or {}, { delimiter = spec.delimiter })
   return script_command(path, config)
 end
 
@@ -75,7 +79,11 @@ local build_source = function(source, delimiter)
   end
   local script_source = source --[[@as FzfScriptSource]]
   if script_source.script ~= nil then
-    local command = script_source_command(script_source, delimiter)
+    local command = shipped_command {
+      name = script_source.script,
+      config = script_source.config,
+      delimiter = delimiter,
+    }
     return command, command ~= nil
   end
   local entries = source --[[@as string[] ]]
@@ -155,6 +163,11 @@ end
 --- @field height? number fraction of the editor height, 0 to 1
 --- @field sink? fun(entry: string)
 --- @field sinklist? fun(entries: string[])
+
+--- @class FzfPickerOpts
+--- @field options? string[]
+--- @field delimiter? string single-character entry delimiter, defaults to "|"
+--- @field height? number fraction of the editor height, 0 to 1
 
 local augroup = vim.api.nvim_create_augroup("fzf-nvim", { clear = true })
 
@@ -269,10 +282,19 @@ M.open = function(opts)
   vim.async.run(run):raise_on_error()
 end
 
---- @param path string
+--- @type table<string, table<string, any>>
+local shipped_script_defaults = {
+  delete_mark = { mark = "{1}" },
+}
+
+--- @param path string path to a script, or a shipped script name
+--- @param config? table<string, any>
 --- @return string
-M.script = function(path)
-  return script_command(path, { delimiter = "|" })
+M.script = function(path, config)
+  local resolved = resolve_script(path)
+  local defaults = resolved ~= nil and shipped_script_defaults[path] or {}
+  local script_config = vim.tbl_extend("force", { delimiter = "|" }, defaults, config or {})
+  return script_command(resolved or path, script_config)
 end
 
 --- @param entry string
@@ -280,6 +302,48 @@ end
 --- @return string[]
 M.parse_entry = function(entry, delimiter)
   return vim.split(entry, delimiter or "|", { plain = true })
+end
+
+--- @param opts? FzfPickerOpts
+M.global_marks = function(opts)
+  local picker_opts = opts or {}
+  local delimiter = picker_opts.delimiter or "|"
+  local global_marks = shipped_command { name = "global_marks", delimiter = delimiter }
+  if global_marks == nil then
+    return
+  end
+
+  M.open {
+    source = global_marks,
+    options = picker_opts.options,
+    delimiter = delimiter,
+    height = picker_opts.height,
+    sinklist = function(entries)
+      local picks = vim.tbl_map(function(entry)
+        local fields = M.parse_entry(entry, delimiter)
+        return {
+          filename = fields[3],
+          lnum = tonumber(fields[2]) or 1,
+        }
+      end, entries)
+      if #picks == 1 then
+        vim.cmd.edit(vim.fn.fnameescape(picks[1].filename))
+        vim.api.nvim_win_set_cursor(0, { picks[1].lnum, 0 })
+        return
+      end
+
+      local qf_entries = vim.tbl_map(function(pick)
+        return {
+          filename = pick.filename,
+          lnum = pick.lnum,
+          col = 0,
+          text = pick.filename,
+        }
+      end, picks)
+      vim.fn.setqflist(qf_entries)
+      vim.cmd.copen()
+    end,
+  }
 end
 
 return M

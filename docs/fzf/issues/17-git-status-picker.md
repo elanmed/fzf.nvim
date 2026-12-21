@@ -10,6 +10,6 @@
 - [ ] the preview renders the file's diff; a missing `bat` warns without blocking the picker
 - [ ] one pick edits the file and moves to its first changed hunk; several open in the quickfix list
 - [ ] `ctrl-x` restores and cleans the file under the cursor and reloads the status list
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests use a real temporary git repository and assert the listing, the edit and the delete-and-reload
 - [ ] `make test`, `make lint`, `make format` pass

@@ -1,26 +1,17 @@
 # `fzf.nvim`
 
-A Neovim plugin that runs `fzf` in a floating terminal window over a source of entries and hands the chosen entries to a sink.
+Run `fzf` over entries in a floating terminal and send the picks to a sink.
 
 ## Features
 
-- TODO
+- `global_marks()` — jump to a global mark; multiple picks fill the quickfix list.
 
-## Example config
+## Scripts
 
-```lua
-require("fzf").open {
-  source = { "one", "two" },
-  height = 0.5,
-  sink = function(entry)
-    vim.notify(entry)
-  end,
-}
-```
+Referenceable through `script(name)`:
 
-## Plug remaps
-
-This plugin defines no `<Plug>` mappings yet.
+- `delete_mark` — delete the mark in field 1.
+- `global_marks` — list uppercase global marks in the working directory as `name|line|relative-path`.
 
 ## API
 
@@ -37,12 +28,21 @@ This plugin defines no `<Plug>` mappings yet.
 --- @field sink? fun(entry: string)
 --- @field sinklist? fun(entries: string[])
 
+--- @class FzfPickerOpts
+--- @field options? string[]
+--- @field delimiter? string single-character entry delimiter, defaults to "|"
+--- @field height? number fraction of the editor height, 0 to 1
+
 --- @param opts FzfOpenOpts
 M.open = function(opts)
 
---- @param path string
+--- @param opts? FzfPickerOpts
+M.global_marks = function(opts)
+
+--- @param path string path to a script, or a shipped script name
+--- @param config? table<string, any>
 --- @return string
-M.script = function(path)
+M.script = function(path, config)
 
 --- @param entry string
 --- @param delimiter? string
@@ -52,4 +52,4 @@ M.parse_entry = function(entry, delimiter)
 
 ## Autocommand events
 
-- `FzfOpen`: emitted after the picker window opens, with `data = { winnr, bufnr }`, so the user can restyle the window (border, title, etc.).
+- `FzfOpen` — after the picker window opens; `data = { winnr, bufnr }`.

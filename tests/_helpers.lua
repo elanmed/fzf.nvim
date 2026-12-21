@@ -83,9 +83,9 @@ end)
 
 M.make_temp_dir = function()
   local dir = vim.fn.tempname()
-  vim.fn.mkdir(dir, "p")
+  vim.fs.mkdir(dir, { parents = true })
   MiniTest.finally(function()
-    vim.fn.delete(dir, "rf")
+    vim.fs.rm(dir, { recursive = true, force = true })
   end)
 
   return dir

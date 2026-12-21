@@ -54,7 +54,7 @@ local fake
 --- @return FakeFzf
 local function make_fake_fzf()
   local dir = vim.fn.tempname()
-  vim.fn.mkdir(dir, "p")
+  vim.fs.mkdir(dir, { parents = true })
   local fake_fzf = {
     dir = dir,
     bin = vim.fs.joinpath(dir, "bin"),
@@ -66,7 +66,7 @@ local function make_fake_fzf()
     nvim_args_file = vim.fs.joinpath(dir, "nvim_args"),
     nvim_out_file = vim.fs.joinpath(dir, "nvim_out"),
   }
-  vim.fn.mkdir(fake_fzf.bin, "p")
+  vim.fs.mkdir(fake_fzf.bin, { parents = true })
 
   -- Fake fzf: stands in for the real `fzf` binary on PATH so tests can drive
   -- the whole source -> fzf -> sink pipeline without a TUI. All state is
@@ -104,7 +104,7 @@ touch "$FAKE_FZF_DONE_FILE"
 ]]
   local fzf_path = vim.fs.joinpath(fake_fzf.bin, "fzf")
   vim.fn.writefile(vim.split(vim.trim(script), "\n", { plain = true }), fzf_path)
-  vim.fn.setfperm(fzf_path, "rwxr-xr-x")
+  vim.uv.fs_chmod(fzf_path, tonumber("755", 8))
 
   -- Fake nvim: stubs the headless `nvim -l` script spawn at the process
   -- boundary, so tests can assert the resolved script path, servername, JSON
@@ -127,7 +127,7 @@ fi
 ]]
   local nvim_path = vim.fs.joinpath(fake_fzf.bin, "nvim")
   vim.fn.writefile(vim.split(vim.trim(nvim_script), "\n", { plain = true }), nvim_path)
-  vim.fn.setfperm(nvim_path, "rwxr-xr-x")
+  vim.uv.fs_chmod(nvim_path, tonumber("755", 8))
 
   return fake_fzf
 end
@@ -226,6 +226,71 @@ local function float_window_ids()
   return { winnr = float_wins[1], bufnr = vim.api.nvim_win_get_buf(float_wins[1]) }
 end
 
+--- @class MarksWorkspace
+--- @field root string
+--- @field dir string
+--- @field a_file string
+--- @field b_file string
+--- @field weird_file string
+--- @field outside_file string
+--- @field shop_file string
+--- @field space_file string
+
+--- @return MarksWorkspace
+local function make_marks_workspace()
+  local root = vim.fn.tempname()
+  local dir = vim.fs.joinpath(root, "work")
+  local outside = vim.fs.joinpath(root, "outside")
+  local workshop = vim.fs.joinpath(root, "workshop")
+  vim.fs.mkdir(dir, { parents = true })
+  vim.fs.mkdir(outside, { parents = true })
+  vim.fs.mkdir(workshop, { parents = true })
+  local workspace = {
+    root = root,
+    dir = dir,
+    a_file = vim.fs.joinpath(dir, "a.txt"),
+    b_file = vim.fs.joinpath(dir, "b.txt"),
+    weird_file = vim.fs.joinpath(dir, "we|ird.txt"),
+    outside_file = vim.fs.joinpath(outside, "c.txt"),
+    shop_file = vim.fs.joinpath(workshop, "d.txt"),
+    space_file = vim.fs.joinpath(dir, "sp ace.txt"),
+  }
+  vim.fn.writefile({ "a one", "a two", "a three" }, workspace.a_file)
+  vim.fn.writefile({ "b one", "b two", "b three" }, workspace.b_file)
+  vim.fn.writefile({ "weird one" }, workspace.weird_file)
+  vim.fn.writefile({ "outside one" }, workspace.outside_file)
+  vim.fn.writefile({ "workshop one" }, workspace.shop_file)
+  vim.fn.writefile({ "space one", "space two" }, workspace.space_file)
+  MiniTest.finally(function()
+    vim.fs.rm(root, { recursive = true, force = true })
+  end)
+
+  return workspace
+end
+
+--- @param dir string
+local function set_child_cwd(dir)
+  child.lua_func(function(path)
+    vim.cmd.cd(path)
+  end, dir)
+end
+
+--- @param path string
+--- @param mark string
+--- @param lnum integer
+local function set_child_mark(path, mark, lnum)
+  child.lua_func(function(file, mark_name, line)
+    vim.cmd.edit(vim.fn.fnameescape(file))
+    vim.api.nvim_buf_set_mark(0, mark_name, line, 0, {})
+  end, path, mark, lnum)
+end
+
+local function prefer_real_nvim()
+  child.lua_func(function()
+    vim.env.PATH = vim.fs.dirname(vim.v.progpath) .. ":" .. vim.env.PATH
+  end)
+end
+
 local T = new_set {
   hooks = {
     pre_case = function()
@@ -239,9 +304,9 @@ local T = new_set {
     post_case = function()
       release_fzf()
       vim.wait(1000, function()
-        return vim.fn.filereadable(fake.done_file) == 1
+        return vim.uv.fs_stat(fake.done_file) ~= nil
       end, 10)
-      vim.fn.delete(fake.dir, "rf")
+      vim.fs.rm(fake.dir, { recursive = true, force = true })
     end,
     post_once = child.stop,
   },
@@ -487,10 +552,21 @@ T["script()"]["returns the nvim -l command with escaped path, servername and con
   equality(require("fzf").script(path), expected)
 end
 
+T["script()"]["resolves a shipped script name with its default config"] = function()
+  local path = vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "delete_mark.lua")
+  local command = require("fzf").script "delete_mark"
+  local parts = vim.split(command, " ", { plain = true })
+  equality(parts[1], "nvim")
+  equality(parts[2], "-l")
+  equality(parts[3], vim.fn.shellescape(path))
+  equality(parts[4], vim.fn.shellescape(vim.v.servername))
+  test_helpers.expect_json(parts[5]:sub(2, -2), { delimiter = "|", mark = "{1}" })
+end
+
 T["script lib"] = new_set()
 
 T["script lib"]["sanitizes delimiters and newlines to the internal placeholder"] = function()
-  local lib = dofile(vim.fs.joinpath(vim.fn.getcwd(), "lua", "fzf", "scripts", "lib.lua"))
+  local lib = dofile(vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "lib.lua"))
   equality(lib.sanitize("a|b\nc", "|"), "a¬b¬c")
   equality(lib.sanitize("a;b\nc", ";"), "a¬b¬c")
   equality(lib.sanitize("plain", "|"), "plain")
@@ -511,7 +587,8 @@ T["open()"]["feeds a shipped script source through plain nvim -l with servername
   end, { "2|second" })
 
   local nvim_args = vim.fn.readfile(fake.nvim_args_file)
-  local expected_path = vim.fs.joinpath(vim.fn.getcwd(), "lua", "fzf", "scripts", "get_lines.lua")
+  local expected_path =
+    vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "get_lines.lua")
   equality(#nvim_args, 4)
   equality(nvim_args[1], "-l")
   equality(nvim_args[2], expected_path)
@@ -558,6 +635,69 @@ T["open()"]["errors and opens no window when a shipped script is missing"] = fun
     },
   })
   equality(child.lua_func(float_window_config), false)
+end
+
+T["global_marks()"] = new_set()
+
+T["global_marks()"]["lists only uppercase global marks inside the working directory as name, line and relative path"] = function()
+  local workspace = make_marks_workspace()
+  set_child_cwd(workspace.dir)
+  set_child_mark(workspace.a_file, "A", 2)
+  set_child_mark(workspace.b_file, "B", 3)
+  set_child_mark(workspace.weird_file, "D", 1)
+  set_child_mark(workspace.outside_file, "C", 1)
+  set_child_mark(workspace.shop_file, "E", 1)
+  set_child_mark(workspace.a_file, "a", 1)
+  prefer_real_nvim()
+  release_fzf()
+  child.lua [[require("fzf").global_marks()]]
+
+  test_helpers.expect_eventually(function()
+    if vim.uv.fs_stat(fake.stdin_file) == nil then
+      return {}
+    end
+    return vim.fn.readfile(fake.stdin_file)
+  end, { "A|2|a.txt", "B|3|b.txt", "D|1|we¬ird.txt" })
+  test_helpers.expect_eventually(function()
+    return child.lua_func(float_window_config)
+  end, false)
+end
+
+T["global_marks()"]["jumps to the marked file and line on a single pick"] = function()
+  local workspace = make_marks_workspace()
+  set_child_cwd(workspace.dir)
+  vim.fn.writefile({ "A|2|sp ace.txt" }, fake.nvim_out_file)
+  vim.fn.writefile({ "A|2|sp ace.txt" }, fake.emit_file)
+  release_fzf()
+  child.lua [[require("fzf").global_marks()]]
+
+  test_helpers.expect_eventually(function()
+    return child.lua_func(function()
+      return {
+        name = vim.api.nvim_buf_get_name(0),
+        cursor = vim.api.nvim_win_get_cursor(0),
+      }
+    end)
+  end, { name = workspace.space_file, cursor = { 2, 0 } })
+  test_helpers.expect_lines(fake.args_file, { "--delimiter=|" })
+end
+
+T["global_marks()"]["passes caller options through to fzf"] = function()
+  local workspace = make_marks_workspace()
+  set_child_cwd(workspace.dir)
+  vim.fn.writefile({ "A|2|a.txt" }, fake.nvim_out_file)
+  vim.fn.writefile({ "A|2|a.txt" }, fake.emit_file)
+  release_fzf()
+  child.lua_func(function()
+    require("fzf").global_marks { options = { "--multi", "--preview='cat {3}'" } }
+  end)
+
+  test_helpers.expect_eventually(function()
+    return child.lua_func(function()
+      return vim.api.nvim_buf_get_name(0)
+    end)
+  end, workspace.a_file)
+  test_helpers.expect_lines(fake.args_file, { "--delimiter=|", "--multi", "--preview=cat {3}" })
 end
 
 return T

@@ -8,6 +8,6 @@
 
 - [ ] `messages()` lists message history entries in order
 - [ ] the pick puts the message on the command line and jumps to a file and line the message names
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests assert the listing and the effect of the pick
 - [ ] `make test`, `make lint`, `make format` pass

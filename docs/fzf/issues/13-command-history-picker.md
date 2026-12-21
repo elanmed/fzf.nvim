@@ -8,6 +8,6 @@
 
 - [ ] `command_history()` lists the most recent command-line history entries, newest first, without spawning a script
 - [ ] the pick re-runs the chosen command in the command line
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests assert the entries shown and the command left on the command line
 - [ ] `make test`, `make lint`, `make format` pass

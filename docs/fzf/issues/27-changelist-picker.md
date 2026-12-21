@@ -8,6 +8,6 @@
 
 - [ ] `changelist()` lists the buffer's changelist entries as line numbers and text
 - [ ] the pick moves the cursor to that position
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests assert the listing and the resulting cursor
 - [ ] `make test`, `make lint`, `make format` pass

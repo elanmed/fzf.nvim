@@ -8,6 +8,6 @@
 
 - [ ] `oldfiles()` lists the recent files Neovim remembers, as relative paths where possible
 - [ ] one pick edits the file; several open in the quickfix list
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests assert the listing and the sink
 - [ ] `make test`, `make lint`, `make format` pass

@@ -11,9 +11,9 @@ A plugin, `fzf.nvim`, exposing those pickers as plain Lua functions anyone can c
 ## User Stories
 
 1. As a Neovim user, I want to open a picker with a function call, so that I can bind it to whatever key I like
-2. As a Neovim user, I want `<Plug>` maps for every picker, so that I can bind them without knowing function names
+2. As a Neovim user, I want picker functions to take options, so that I can pass my own flags when I bind them
 3. As a Neovim user, I want to pick from my global marks, so that I can jump to a marked file and line
-4. As a Neovim user, I want to delete a mark from inside the marks picker, so that stale marks don't accumulate
+4. As a Neovim user, I want to pass my own fzf options to each picker, so that preview, multi-select and action binds stay mine
 5. As a Neovim user, I want to pick from my buffers, so that I can jump to an open file
 6. As a Neovim user, I want to delete a buffer from inside the buffers picker, so that the buffer list stays clean
 7. As a Neovim user, I want to pick a register and have its value yanked to the unnamed and clipboard registers, so that I can paste it anywhere
@@ -29,7 +29,7 @@ A plugin, `fzf.nvim`, exposing those pickers as plain Lua functions anyone can c
 17. As a Neovim user, I want multiple selections to open in the quickfix list, so that a pick of many entries is actionable
 18. As a Neovim user, I want a single selection to jump straight to the file and position, so that the common case is one keystroke
 19. As a Neovim user, I want to compose my own picker from `open` with my own source, options and sink, so that one-off pickers need no copy-paste
-20. As a Neovim user, I want a `script(path)` helper that builds the headless-Neovim command for a script I supply, so that my own scripts can join the pipeline
+20. As a Neovim user, I want a `script(path, config)` helper that builds the headless-Neovim command for a script I supply or a shipped script name, so that both can join the pipeline
 21. As a Neovim user, I want a plain flag like `--bind='shift-tab:down+deselect'` to just work in my options, so that raw fzf features stay reachable
 22. As a Neovim user, I want a clear warning when `fzf`, `rg` or `bat` is missing, so that a broken environment says so
 23. As a Neovim user, I want `:checkhealth fzf` to report those binaries, so that I can diagnose setup in one place
@@ -45,14 +45,14 @@ A plugin, `fzf.nvim`, exposing those pickers as plain Lua functions anyone can c
 ## Implementation Decisions
 
 - **Shape**: a single-file Lua plugin whose module is `fzf`; headless scripts ship as runtime files; a `health` module backs `:checkhealth fzf`.
-- **Surface**: exported functions — `open(opts)` (the core), one function per picker (`marks`, `buffers`, `registers`, `command_history`, `git_status`, `quickfix_list`, `quickfix_stack`, `buffer_lines`, `rg(opts)`, `replay`), `ui_select(items, opts, on_choice)`, `script(path)`, and `parse_entry(entry, delimiter)`. No `setup()`, no global config table, no user commands. `<Plug>(fzf-*)` maps are defined at load for each picker.
+- **Surface**: exported functions — `open(opts)` (the core), one function per picker (`global_marks`, `local_marks`, `buffers`, `registers`, `command_history`, `git_status`, `quickfix_list`, `quickfix_stack`, `buffer_lines`, `rg(opts)`, `replay`), `ui_select(items, opts, on_choice)`, `script(path, config)`, and `parse_entry(entry, delimiter)`. No `setup()`, no global config table, no user commands, and no `<Plug>` maps — pickers take opts tables, so users bind the functions directly.
 - **Options**: every picker takes an opts table (`options`, `height` as a fraction `0`–`1` of the editor height) carrying the picker flags then the caller's flags last; the plugin ships no default fzf flags. Caller `options` are raw shell strings; the plugin escapes only what it builds.
 - **Core infrastructure (kept)**: a bottom-anchored floating window with a terminal buffer running `fzf` via `jobstart`, resized on `VimResized`; the chosen lines go to `sink` (one entry) or `sinklist` (many); replay state is remembered between calls.
-- **Script bridge**: the parent resolves its shipped scripts with `nvim_get_runtime_file()` and passes the absolute path; a child is `nvim -l <script> <servername> '<json>'` — `arg[1]` is the servername, per-call config travels as a JSON blob in the last argument. Children dial the parent over the socket; `script(path)` exposes the same command string for user-supplied paths (paths only — shipped scripts stay internal).
+- **Script bridge**: the parent resolves its shipped scripts with `nvim_get_runtime_file()` and passes the absolute path; a child is `nvim -l <script> <servername> '<json>'` — `arg[1]` is the servername, per-call config travels as a JSON blob in the last argument. Children dial the parent over the socket; `script(path, config)` exposes the same command string for user-supplied paths or shipped script names (e.g. `delete_mark`, which defaults to the field-1 placeholder), with optional config merged into the JSON.
 - **Entry format**: entries are single-character-delimited lines (default `|`), content sanitized at the source (delimiter and newlines collapsed to an internal placeholder), parsed by field index through one shared helper. `delimiter` is a per-call option threaded into the script, the fzf flag and the parser.
 - **Dependencies**: zero Lua dependencies; native APIs only (`vim.async`, `vim.tbl_map`, `vim.async.wrap`). Binaries `fzf`, `rg`, `bat` are checked lazily at picker start with a warning, and reported by `:checkhealth fzf`.
 - **Failure modes**: missing binary → warning, no window; abort and empty selections silent; script failure → error with stderr excerpt; replay with nothing to replay → warning. One prefixed notify helper for all of them.
-- **Actions are the user's**: no action model; the plugin ships `script(path)` and the user composes their own binds and reloads.
+- **Actions are the user's**: no action model; the plugin ships `script(path, config)` and the user composes their own binds and reloads.
 - **`vim.ui.select`**: ported as-is — honours `prompt` and `format_item`, ignores `kind`, calls `on_choice(nil)` on abort.
 - **Docs**: per picker — a README section, vimdoc regenerated locally. No CI.
 - **Cutover**: the config keeps its current module until the port is complete, then one final change deletes it and rebinds to the plugin.

@@ -8,6 +8,6 @@
 
 - [ ] `colorschemes()` lists the colorschemes Neovim reports as available
 - [ ] the pick sets the colorscheme
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests assert the listing and the colorscheme after the pick
 - [ ] `make test`, `make lint`, `make format` pass

@@ -8,6 +8,6 @@
 
 - [ ] `registers()` lists numbered registers with newlines shown as the internal placeholder
 - [ ] the pick sets the unnamed and `+` registers to that value
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests assert the listed entries and the resulting register contents
 - [ ] `make test`, `make lint`, `make format` pass

@@ -8,6 +8,6 @@
 
 - [ ] `help_tags()` lists help tags with their file and body preview
 - [ ] the pick opens the chosen help entry
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests assert the listing and the opened help entry
 - [ ] `make test`, `make lint`, `make format` pass

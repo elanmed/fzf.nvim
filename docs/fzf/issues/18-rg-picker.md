@@ -10,6 +10,6 @@
 - [ ] `opts` accepts preset flags, an initial query, include/exclude result patterns and a start binding; each existing search entry point is expressible as one call
 - [ ] the preview shows the file at the matched line; a missing `rg` or `bat` warns without blocking the picker
 - [ ] one pick jumps to the file's line and column; several open in the quickfix list
-- [ ] the picker is exported, has its `<Plug>` map, its README section and regenerated vimdoc
+- [ ] the picker is exported, its README section and regenerated vimdoc
 - [ ] tests cover the built command, the mode toggle and the sink
 - [ ] `make test`, `make lint`, `make format` pass
