@@ -6,6 +6,7 @@ Run `fzf` over entries in a floating terminal and send the picks to a sink.
 
 - `global_marks()` — jump to a global mark; multiple picks fill the quickfix list.
 - `buffers()` — jump to a listed, loaded buffer in the working directory; multiple picks fill the quickfix list.
+- `registers()` — yank a numbered register to the unnamed and clipboard registers.
 
 ## Scripts
 
@@ -15,12 +16,13 @@ Referenceable through `script(name)`:
 - `global_marks` — list uppercase global marks in the working directory as `name|line|relative-path`.
 - `delete_buffer` — delete the buffer in field 1.
 - `get_buffers` — list listed, loaded buffers in the working directory as `bufnr|relative-path`.
+- `get_registers` — list numbered registers as `number|value`.
 
 ## API
 
 ```lua
 --- @class FzfScriptSource
---- @field script string shipped script name under lua/fzf/scripts
+--- @field script string bundled script name under lua/fzf/scripts
 --- @field config? table<string, any> per-call JSON config passed to the script
 
 --- @class FzfOpenOpts
@@ -45,7 +47,10 @@ M.global_marks = function(opts)
 --- @param opts? FzfPickerOpts
 M.buffers = function(opts)
 
---- @param path string path to a script, or a shipped script name
+--- @param opts? FzfPickerOpts
+M.registers = function(opts)
+
+--- @param path string path to a script, or a bundled script name
 --- @param config? table<string, any>
 --- @return string
 M.script = function(path, config)

@@ -10,6 +10,6 @@ Given the baseline numbers (02) and the findings in [the research answer](01-hea
 
 ## Answer
 
-Perf in v1 is the flag cleanup only: shipped scripts spawn as plain `nvim -l <script> <servername> '<json>'`, dropping the redundant `-u NONE -i NONE --headless` and the `--clean` that costs ~4 ms.
+Perf in v1 is the flag cleanup only: bundled scripts spawn as plain `nvim -l <script> <servername> '<json>'`, dropping the redundant `-u NONE -i NONE --headless` and the `--clean` that costs ~4 ms.
 
 No inlining beyond what already exists (command history), and no persistent worker: the baseline puts every picker at ~20 ms regardless of source, so fzf startup and the terminal paint dominate and a worker would chase a small slice. Numbers and the harness live in [the baseline ticket](02-baseline-benchmark.md); this rides into the build as a criterion of [the script bridge ticket](09-script-bridge-and-entry-parsing.md), not a ticket of its own.

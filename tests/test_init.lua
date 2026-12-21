@@ -50,6 +50,7 @@ local equality = MiniTest.expect.equality
 --- @field bufnr integer
 
 local fake
+local picker_invoked = false
 
 --- @return FakeFzf
 local function make_fake_fzf()
@@ -161,7 +162,7 @@ local function configure_on_open()
 end
 
 --- @param open_opts OpenFixtureOpts
-local function open_with_recording_sinks(open_opts)
+local function open_picker_in_child(open_opts)
   _G.sink_calls = {}
   _G.sinklist_calls = {}
   --- @param entry string
@@ -187,6 +188,12 @@ local function open_with_recording_sinks(open_opts)
   end
 
   require("fzf").open(opts)
+end
+
+--- @param open_opts OpenFixtureOpts
+local function open_with_recording_sinks(open_opts)
+  picker_invoked = true
+  child.lua_func(open_picker_in_child, open_opts)
 end
 
 --- @return FloatWindowConfig|false
@@ -295,6 +302,7 @@ end
 --- @param picker string
 --- @param run? PickerRun
 local function run_picker(picker, run)
+  picker_invoked = true
   run = run or {}
   if run.source ~= nil then
     vim.fn.writefile(run.source, fake.nvim_out_file)
@@ -339,12 +347,23 @@ local T = new_set {
       child.lua_func(test_helpers.stub_notify)
       fake = make_fake_fzf()
       child.lua_func(use_fake_fzf, fake)
+      picker_invoked = false
     end,
     post_case = function()
       release_fzf()
-      vim.wait(1000, function()
-        return vim.uv.fs_stat(fake.done_file) ~= nil
-      end, 10)
+      if picker_invoked then
+        local ticks_without_args = 0
+        vim.wait(1000, function()
+          if vim.uv.fs_stat(fake.done_file) ~= nil then
+            return true
+          end
+          if vim.uv.fs_stat(fake.args_file) ~= nil then
+            return false
+          end
+          ticks_without_args = ticks_without_args + 1
+          return ticks_without_args >= 10
+        end, 10)
+      end
       vim.fs.rm(fake.dir, { recursive = true, force = true })
     end,
     post_once = child.stop,
@@ -354,11 +373,11 @@ local T = new_set {
 T["open()"] = new_set()
 
 T["open()"]["opens a bottom-anchored window at half the editor height with a terminal buffer"] = function()
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = { "alpha" },
     height = 0.5,
     sink_mode = "none",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return child.lua_func(float_window_config)
@@ -375,11 +394,11 @@ T["open()"]["opens a bottom-anchored window at half the editor height with a ter
 end
 
 T["open()"]["opens the window at the full editor height"] = function()
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = { "alpha" },
     height = 1,
     sink_mode = "none",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return child.lua_func(float_window_config)
@@ -396,11 +415,11 @@ T["open()"]["opens the window at the full editor height"] = function()
 end
 
 T["open()"]["resizes the window to the new editor size on VimResized"] = function()
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = { "alpha" },
     height = 0.5,
     sink_mode = "none",
-  })
+  }
 
   child.o.lines = 60
   child.o.columns = 130
@@ -421,11 +440,11 @@ end
 
 T["open()"]["exposes the window and buffer in the FzfOpen user event"] = function()
   child.lua_func(configure_on_open)
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = { "alpha" },
     height = 0.5,
     sink_mode = "none",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return child.lua_func(float_window_config)
@@ -445,11 +464,11 @@ end
 
 T["open()"]["ends above the command line when cmdheight is larger"] = function()
   child.o.cmdheight = 2
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = { "alpha" },
     height = 0.5,
     sink_mode = "none",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return child.lua_func(float_window_config)
@@ -468,11 +487,11 @@ end
 T["open()"]["hands the chosen entry to sink"] = function()
   vim.fn.writefile({ "alpha", "beta" }, fake.emit_file)
   release_fzf()
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = { "alpha", "beta" },
     height = 0.5,
     sink_mode = "sink",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sink_calls"
@@ -487,11 +506,11 @@ end
 T["open()"]["hands all chosen entries to sinklist"] = function()
   vim.fn.writefile({ "alpha", "beta" }, fake.emit_file)
   release_fzf()
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = { "alpha", "beta" },
     height = 0.5,
     sink_mode = "sinklist",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sinklist_calls"
@@ -500,11 +519,11 @@ T["open()"]["hands all chosen entries to sinklist"] = function()
 end
 
 T["open()"]["aborts silently when nothing is chosen"] = function()
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = { "alpha" },
     height = 0.5,
     sink_mode = "sinklist",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return child.lua_func(float_window_config) ~= false
@@ -519,11 +538,11 @@ end
 
 T["open()"]["warns and opens no window when fzf is missing"] = function()
   child.lua [[vim.env.PATH = "/nonexistent"]]
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = { "alpha" },
     height = 0.5,
     sink_mode = "sink",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return test_helpers.get_calls(child, "notifications")
@@ -536,12 +555,12 @@ end
 T["open()"]["passes caller options to fzf"] = function()
   vim.fn.writefile({ "alpha" }, fake.emit_file)
   release_fzf()
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = { "alpha" },
     options = { "--multi", "--bind='tab:select+up'" },
     height = 0.5,
     sink_mode = "sink",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sink_calls"
@@ -552,11 +571,11 @@ end
 T["open()"]["feeds a shell-command source to fzf"] = function()
   vim.fn.writefile({ "from shell" }, fake.emit_file)
   release_fzf()
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = "printf 'from shell\\n'",
     height = 0.5,
     sink_mode = "sink",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sink_calls"
@@ -604,7 +623,7 @@ local function expect_script_command(script_name, expected_config)
   test_helpers.expect_json(parts[5]:sub(2, -2), expected_config)
 end
 
-T["script()"]["resolves a shipped script name with its default config"] = function()
+T["script()"]["resolves a bundled script name with its default config"] = function()
   expect_script_command("delete_mark", { delimiter = "|", mark = "{1}" })
 end
 
@@ -628,15 +647,15 @@ T["script lib"]["keeps paths inside cwd relative and rejects outside prefixes"] 
   equality(lib.relative_path("/tmp/other/a.txt", "/tmp/work"), nil)
 end
 
-T["open()"]["feeds a shipped script source through plain nvim -l with servername and config"] = function()
+T["open()"]["feeds a bundled script source through plain nvim -l with servername and config"] = function()
   vim.fn.writefile({ "1|first", "2|second" }, fake.nvim_out_file)
   vim.fn.writefile({ "2|second" }, fake.emit_file)
   release_fzf()
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = { script = "get_lines", config = { bufnr = 42 } },
     height = 0.5,
     sink_mode = "sink",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sink_calls"
@@ -659,12 +678,12 @@ T["open()"]["threads a per-call delimiter into the fzf flag and script config"] 
   vim.fn.writefile({ "1;first", "2;second" }, fake.nvim_out_file)
   vim.fn.writefile({ "1;first" }, fake.emit_file)
   release_fzf()
-  child.lua_func(open_with_recording_sinks, {
+  open_with_recording_sinks {
     source = { script = "get_lines", config = { bufnr = 7 } },
     delimiter = ";",
     height = 0.5,
     sink_mode = "sink",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sink_calls"
@@ -675,12 +694,12 @@ T["open()"]["threads a per-call delimiter into the fzf flag and script config"] 
   test_helpers.expect_lines(fake.args_file, { "--delimiter=;" })
 end
 
-T["open()"]["errors and opens no window when a shipped script is missing"] = function()
-  child.lua_func(open_with_recording_sinks, {
+T["open()"]["errors and opens no window when a bundled script is missing"] = function()
+  open_with_recording_sinks {
     source = { script = "no_such_script" },
     height = 0.5,
     sink_mode = "sink",
-  })
+  }
 
   test_helpers.expect_eventually(function()
     return test_helpers.get_calls(child, "notifications")
@@ -802,6 +821,70 @@ T["buffers()"]["passes caller options through to fzf"] = function()
 
   test_helpers.expect_buffer(child, { name = workspace.a_file })
   expect_fzf_args { "--delimiter=|", "--multi", "--preview=cat {2}" }
+end
+
+T["registers()"] = new_set()
+
+T["registers()"]["lists numbered registers with newlines shown as the placeholder"] = function()
+  child.lua_func(function()
+    for i = 1, 9 do
+      vim.fn.setreg(tostring(i), ("r%d"):format(i))
+    end
+    vim.fn.setreg("1", "first\nsecond")
+    vim.fn.setreg("2", "a|b")
+  end)
+  prefer_real_nvim()
+  run_picker "registers"
+
+  expect_fzf_stdin {
+    "9|r9",
+    "8|r8",
+    "7|r7",
+    "6|r6",
+    "5|r5",
+    "4|r4",
+    "3|r3",
+    "2|a¬b",
+    "1|first¬second",
+  }
+  expect_no_picker()
+end
+
+T["registers()"]["sets the unnamed and clipboard registers to the chosen register's value"] = function()
+  child.lua_func(function()
+    vim.fn.setreg("1", "first\nsecond")
+    vim.fn.setreg("", "old")
+    vim.fn.setreg("+", "old")
+  end)
+  run_picker("registers", {
+    source = { "1|first¬second" },
+    chosen = { "1|first¬second" },
+  })
+
+  test_helpers.expect_eventually(function()
+    return child.lua_func(function()
+      return { unnamed = vim.fn.getreg "", clipboard = vim.fn.getreg "+" }
+    end)
+  end, { unnamed = "first\nsecond", clipboard = "first\nsecond" })
+  expect_fzf_args { "--delimiter=|" }
+end
+
+T["registers()"]["passes caller options through to fzf"] = function()
+  child.lua_func(function()
+    vim.fn.setreg("1", "one")
+  end)
+  run_picker("registers", {
+    source = { "1|one" },
+    chosen = { "1|one" },
+    opts = { options = { "--multi", "--preview='echo {2}'" } },
+  })
+
+  test_helpers.expect_eventually(function()
+    return child.lua_func(function()
+      return vim.fn.getreg ""
+    end)
+  end, "one")
+  expect_fzf_args { "--delimiter=|", "--multi", "--preview=echo {2}" }
 end
 
 return T

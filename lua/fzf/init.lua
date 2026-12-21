@@ -57,7 +57,7 @@ end
 
 --- @param spec FzfShippedCommand
 --- @return string?
-local shipped_command = function(spec)
+local bundled_command = function(spec)
   local path = resolve_script(spec.name)
   if path == nil then
     notify(vim.log.levels.ERROR, "script not found: %s", spec.name)
@@ -79,7 +79,7 @@ local build_source = function(source, delimiter)
   end
   local script_source = source --[[@as FzfScriptSource]]
   if script_source.script ~= nil then
-    local command = shipped_command {
+    local command = bundled_command {
       name = script_source.script,
       config = script_source.config,
       delimiter = delimiter,
@@ -153,7 +153,7 @@ local read_lines = function(path)
 end
 
 --- @class FzfScriptSource
---- @field script string shipped script name under lua/fzf/scripts
+--- @field script string bundled script name under lua/fzf/scripts
 --- @field config? table<string, any> per-call JSON config passed to the script
 
 --- @class FzfOpenOpts
@@ -283,17 +283,17 @@ M.open = function(opts)
 end
 
 --- @type table<string, table<string, any>>
-local shipped_script_defaults = {
+local bundled_script_defaults = {
   delete_mark = { mark = "{1}" },
   delete_buffer = { bufnr = "{1}" },
 }
 
---- @param path string path to a script, or a shipped script name
+--- @param path string path to a script, or a bundled script name
 --- @param config? table<string, any>
 --- @return string
 M.script = function(path, config)
   local resolved = resolve_script(path)
-  local defaults = resolved ~= nil and shipped_script_defaults[path] or {}
+  local defaults = resolved ~= nil and bundled_script_defaults[path] or {}
   local script_config = vim.tbl_extend("force", { delimiter = "|" }, defaults, config or {})
   return script_command(resolved or path, script_config)
 end
@@ -346,6 +346,35 @@ local file_sinklist = function(opts)
   end
 end
 
+--- @class FzfPickerSinks
+--- @field sink? fun(entry: string)
+--- @field sinklist? fun(entries: string[])
+
+--- @class FzfBundledPickerSpec
+--- @field script string
+--- @field make_sinks fun(delimiter: string): FzfPickerSinks
+
+--- @param opts? FzfPickerOpts
+--- @param spec FzfBundledPickerSpec
+local bundled_picker = function(opts, spec)
+  local picker_opts = opts or {}
+  local delimiter = picker_opts.delimiter or "|"
+  local source = bundled_command { name = spec.script, delimiter = delimiter }
+  if source == nil then
+    return
+  end
+
+  local sinks = spec.make_sinks(delimiter)
+  M.open {
+    source = source,
+    options = picker_opts.options,
+    delimiter = delimiter,
+    height = picker_opts.height,
+    sink = sinks.sink,
+    sinklist = sinks.sinklist,
+  }
+end
+
 --- @class FzfFilePickerSpec
 --- @field script string
 --- @field filename_index integer
@@ -354,24 +383,18 @@ end
 --- @param opts? FzfPickerOpts
 --- @param spec FzfFilePickerSpec
 local file_picker = function(opts, spec)
-  local picker_opts = opts or {}
-  local delimiter = picker_opts.delimiter or "|"
-  local source = shipped_command { name = spec.script, delimiter = delimiter }
-  if source == nil then
-    return
-  end
-
-  M.open {
-    source = source,
-    options = picker_opts.options,
-    delimiter = delimiter,
-    height = picker_opts.height,
-    sinklist = file_sinklist {
-      delimiter = delimiter,
-      filename_index = spec.filename_index,
-      lnum_index = spec.lnum_index,
-    },
-  }
+  bundled_picker(opts, {
+    script = spec.script,
+    make_sinks = function(delimiter)
+      return {
+        sinklist = file_sinklist {
+          delimiter = delimiter,
+          filename_index = spec.filename_index,
+          lnum_index = spec.lnum_index,
+        },
+      }
+    end,
+  })
 end
 
 --- @param opts? FzfPickerOpts
@@ -382,6 +405,23 @@ end
 --- @param opts? FzfPickerOpts
 M.buffers = function(opts)
   file_picker(opts, { script = "get_buffers", filename_index = 2 })
+end
+
+--- @param opts? FzfPickerOpts
+M.registers = function(opts)
+  bundled_picker(opts, {
+    script = "get_registers",
+    make_sinks = function(delimiter)
+      return {
+        sink = function(entry)
+          local reg = M.parse_entry(entry, delimiter)[1]
+          local value = vim.fn.getreg(reg)
+          vim.fn.setreg("", value)
+          vim.fn.setreg("+", value)
+        end,
+      }
+    end,
+  })
 end
 
 return M
