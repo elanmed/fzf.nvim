@@ -3,7 +3,7 @@ local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 
 local servername = arg[1]
 local config = lib.config()
-local delimiter = config.delimiter or "|"
+local delimiter = config.delimiter
 local bufnr = tonumber(config.bufnr)
 assert(bufnr ~= nil, "Missing config: bufnr")
 

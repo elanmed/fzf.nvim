@@ -4,7 +4,7 @@ local M = {}
 --- @param binary string
 --- @return boolean
 local executable = function(binary)
-  local dirs = vim.split(vim.env.PATH or "", ":", { plain = true, trimempty = true })
+  local dirs = vim.split(vim.nonnil(vim.env.PATH, ""), ":", { plain = true, trimempty = true })
   for _, dir in ipairs(dirs) do
     local access_err, accessible = vim.async.await(function(callback)
       vim.uv.fs_access(vim.fs.joinpath(dir, binary), vim.uv.constants.X_OK, callback)
@@ -26,7 +26,7 @@ M.check = function()
     local version = ""
     if available then
       local result = vim.async.await(3, vim.system, { binary, "--version" }, { text = true }) --[[@as vim.SystemCompleted]]
-      version = vim.split(vim.trim(result.stdout), "\n", { plain = true })[1] or ""
+      version = vim.nonnil(vim.split(vim.trim(result.stdout), "\n", { plain = true })[1], "")
     end
     vim.async.sleep(0)
 

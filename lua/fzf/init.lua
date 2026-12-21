@@ -1,5 +1,7 @@
 local M = {}
 
+local DEFAULT_DELIMITER = "|"
+
 --- @param level vim.log.levels
 --- @param msg string
 --- @param ... any
@@ -63,7 +65,8 @@ local bundled_command = function(spec)
     notify(vim.log.levels.ERROR, "script not found: %s", spec.name)
     return nil
   end
-  local config = vim.tbl_extend("force", spec.config or {}, { delimiter = spec.delimiter })
+  local config =
+    vim.tbl_extend("force", vim.nonnil(spec.config, {}), { delimiter = spec.delimiter })
   return script_command(path, config)
 end
 
@@ -94,7 +97,7 @@ end
 --- @param binary string
 --- @return boolean
 local executable = function(binary)
-  local dirs = vim.split(vim.env.PATH or "", ":", { plain = true, trimempty = true })
+  local dirs = vim.split(vim.nonnil(vim.env.PATH, ""), ":", { plain = true, trimempty = true })
   for _, dir in ipairs(dirs) do
     local access_err, accessible = vim.async.await(function(callback)
       vim.uv.fs_access(vim.fs.joinpath(dir, binary), vim.uv.constants.X_OK, callback)
@@ -182,7 +185,7 @@ local open_async = function(opts)
     return false
   end
 
-  local height = opts.height or 0.5
+  local height = vim.nonnil(opts.height, 0.5)
   local grid_height = vim.o.lines - vim.o.cmdheight
 
   --- @param lines integer
@@ -190,7 +193,7 @@ local open_async = function(opts)
     return math.max(1, math.floor(lines * height))
   end
 
-  local delimiter = opts.delimiter or "|"
+  local delimiter = vim.nonnil(opts.delimiter, DEFAULT_DELIMITER)
   local source, source_ok = build_source(opts.source, delimiter)
   if not source_ok then
     return false
@@ -198,7 +201,7 @@ local open_async = function(opts)
 
   local options = vim.list_extend(
     { "fzf", ("--delimiter=%s"):format(vim.fn.shellescape(delimiter)) },
-    opts.options or {}
+    vim.nonnil(opts.options, {})
   )
   local bare_cmd = table.concat(options, " ")
 
@@ -293,16 +296,20 @@ local bundled_script_defaults = {
 --- @return string
 M.script = function(path, config)
   local resolved = resolve_script(path)
-  local defaults = resolved ~= nil and bundled_script_defaults[path] or {}
-  local script_config = vim.tbl_extend("force", { delimiter = "|" }, defaults, config or {})
-  return script_command(resolved or path, script_config)
+  local defaults = {}
+  if resolved ~= nil then
+    defaults = vim.nonnil(bundled_script_defaults[path], {})
+  end
+  local script_config =
+    vim.tbl_extend("force", { delimiter = DEFAULT_DELIMITER }, defaults, vim.nonnil(config, {}))
+  return script_command(vim.nonnil(resolved, path), script_config)
 end
 
 --- @param entry string
 --- @param delimiter? string
 --- @return string[]
 M.parse_entry = function(entry, delimiter)
-  return vim.split(entry, delimiter or "|", { plain = true })
+  return vim.split(entry, vim.nonnil(delimiter, DEFAULT_DELIMITER), { plain = true })
 end
 
 --- @class FzfFileSinklistOpts
@@ -318,7 +325,7 @@ local file_sinklist = function(opts)
       local fields = M.parse_entry(entry, opts.delimiter)
       local lnum = 1
       if opts.lnum_index ~= nil then
-        lnum = tonumber(fields[opts.lnum_index]) or 1
+        lnum = vim.nonnil(tonumber(fields[opts.lnum_index]), 1)
       end
       return {
         filename = fields[opts.filename_index],
@@ -357,8 +364,8 @@ end
 --- @param opts? FzfPickerOpts
 --- @param spec FzfBundledPickerSpec
 local bundled_picker = function(opts, spec)
-  local picker_opts = opts or {}
-  local delimiter = picker_opts.delimiter or "|"
+  local picker_opts = vim.nonnil(opts, {})
+  local delimiter = vim.nonnil(picker_opts.delimiter, DEFAULT_DELIMITER)
   local source = bundled_command { name = spec.script, delimiter = delimiter }
   if source == nil then
     return

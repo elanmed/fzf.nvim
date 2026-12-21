@@ -4,8 +4,11 @@
 --- @field sanitize fun(content: string, delimiter: string): string
 --- @field write_entry fun(fields: string[], delimiter: string)
 --- @field relative_path fun(file: string, cwd: string): string?
+--- @field default_delimiter string
 
 local M = {}
+
+M.default_delimiter = "|"
 
 --- @param servername string
 --- @return integer
@@ -21,8 +24,9 @@ M.config = function()
   local raw = arg[#arg]
   local decoded = vim.json.decode(raw)
   if type(decoded) ~= "table" then
-    return {}
+    return { delimiter = M.default_delimiter }
   end
+  decoded.delimiter = vim.nonnil(decoded.delimiter, M.default_delimiter)
   return decoded --[[@as table<string, any>]]
 end
 

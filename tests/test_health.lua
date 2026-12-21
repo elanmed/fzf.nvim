@@ -31,7 +31,10 @@ end
 --- @param binary string
 --- @return string
 local function binary_version_line(binary)
-  return vim.split(vim.trim(vim.fn.system { binary, "--version" }), "\n", { plain = true })[1] or ""
+  return vim.nonnil(
+    vim.split(vim.trim(vim.fn.system { binary, "--version" }), "\n", { plain = true })[1],
+    ""
+  )
 end
 
 local T = new_set {

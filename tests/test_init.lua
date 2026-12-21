@@ -303,7 +303,7 @@ end
 --- @param run? PickerRun
 local function run_picker(picker, run)
   picker_invoked = true
-  run = run or {}
+  run = vim.nonnil(run, {})
   if run.source ~= nil then
     vim.fn.writefile(run.source, fake.nvim_out_file)
   end
