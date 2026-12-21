@@ -68,17 +68,35 @@ local function make_fake_fzf()
   }
   vim.fn.mkdir(fake_fzf.bin, "p")
 
+  -- Fake fzf: stands in for the real `fzf` binary on PATH so tests can drive
+  -- the whole source -> fzf -> sink pipeline without a TUI. All state is
+  -- exchanged through files named by environment variables set in use_fake_fzf.
   local script = [[
 #!/usr/bin/env bash
+
+# Record every argv item on its own line so tests can assert the flags fzf got
+# (for example --delimiter=). Truncate first so repeated runs start clean.
 : > "$FAKE_FZF_ARGS_FILE"
 for arg in "$@"; do
   printf '%s\n' "$arg" >> "$FAKE_FZF_ARGS_FILE"
 done
+
+# Drain stdin (the source's entries, piped in by the shell command) and save
+# them line by line for assertions about what the source produced.
 cat > "$FAKE_FZF_STDIN_FILE"
+
+# Stay alive until the test touches the release file. This keeps the picker
+# window open while a test asserts window config, notifications, etc., and
+# makes abort/resize/event cases deterministic. Give up after ~10 seconds so a
+# failed test cannot hang forever.
 for ((i = 0; i < 1000; i++)); do
   [ -e "$FAKE_FZF_RELEASE_FILE" ] && break
   sleep 0.01
 done
+
+# Print the canned selection (zero, one or many lines) so it lands in the
+# picker's sink output file, then touch the done marker the test harness waits
+# on before deleting the temp directory.
 if [ -f "$FAKE_FZF_EMIT_FILE" ]; then
   cat "$FAKE_FZF_EMIT_FILE"
 fi
@@ -88,12 +106,21 @@ touch "$FAKE_FZF_DONE_FILE"
   vim.fn.writefile(vim.split(vim.trim(script), "\n", { plain = true }), fzf_path)
   vim.fn.setfperm(fzf_path, "rwxr-xr-x")
 
+  -- Fake nvim: stubs the headless `nvim -l` script spawn at the process
+  -- boundary, so tests can assert the resolved script path, servername, JSON
+  -- config and absence of extra flags without launching a real Neovim.
   local nvim_script = [[
 #!/usr/bin/env bash
+
+# Record every argv item on its own line. For a picker script source this is
+# `-l`, the absolute script path, the servername and the JSON config blob.
 : > "$FAKE_NVIM_ARGS_FILE"
 for arg in "$@"; do
   printf '%s\n' "$arg" >> "$FAKE_NVIM_ARGS_FILE"
 done
+
+# Write canned entry lines to stdout. The shell pipeline pipes this stdout into
+# the fake fzf's stdin, so tests can assert that script output becomes entries.
 if [ -f "$FAKE_NVIM_OUT_FILE" ]; then
   cat "$FAKE_NVIM_OUT_FILE"
 fi
