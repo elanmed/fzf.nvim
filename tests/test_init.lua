@@ -181,11 +181,22 @@ local function make_workspace()
   MiniTest.finally(function()
     vim.fs.rm(root, { recursive = true, force = true })
   end)
-  child.lua_func(function(path)
-    vim.cmd.cd(path)
-  end, dir)
+  child.lua_func(
+    --- @param path string
+    function(path)
+      vim.cmd.cd(path)
+    end,
+    dir
+  )
 
   return workspace
+end
+
+--- @param delimiter? string
+--- @return string[]
+local function git_status_args(delimiter)
+  local value = vim.nonnil(delimiter, "|")
+  return { "--delimiter=" .. value }
 end
 
 --- @param path string
@@ -546,6 +557,7 @@ end
 
 T["script()"]["defaults delete_buffer to field 1"] = function()
   expect_script_command("delete_buffer", { delimiter = "|", bufnr = "{1}" })
+  expect_script_command("restore_git_file", { delimiter = "|", path = "{2}" })
 end
 
 T["script lib"] = new_set()
@@ -943,7 +955,7 @@ T["quickfix_list()"]["jumps to the file and column on a single pick"] = function
   test_helpers.expect_buffer(child, { name = workspace.a_file, cursor = { 2, 2 } })
 end
 
-T["quickfix_list()"]["adds multi-select and bat preview flags before the caller options"] = function()
+T["quickfix_list()"]["passes caller options through to fzf without default flags"] = function()
   local workspace = make_workspace()
   run_picker("quickfix_list", {
     source = { "a.txt|2|3|a two" },
@@ -952,13 +964,7 @@ T["quickfix_list()"]["adds multi-select and bat preview flags before the caller 
   })
 
   test_helpers.expect_buffer(child, { name = workspace.a_file, cursor = { 2, 2 } })
-  expect_fzf_args {
-    "--delimiter=|",
-    "--multi",
-    "--preview=bat --style=numbers --color=always {1} --highlight-line {2}",
-    "--preview-window=+{2}/3",
-    "--bind=tab:select+up",
-  }
+  expect_fzf_args { "--delimiter=|", "--bind=tab:select+up" }
 end
 
 T["quickfix_list()"]["opens several picks in the quickfix list"] = function()
@@ -987,33 +993,6 @@ T["quickfix_list()"]["closes the quickfix window and leaves the list intact"] = 
   test_helpers.expect_quickfix(child, {
     items = { { filename = "a.txt", lnum = 1 } },
     quickfix_open = false,
-  })
-end
-
-T["quickfix_list()"]["warns but still opens the picker when bat is missing"] = function()
-  local workspace = make_workspace()
-  child.lua_func(function()
-    local fs_access = vim.uv.fs_access
-    require("tests._helpers").mock_child(vim.uv, {
-      fs_access = function(path, mode, callback)
-        if vim.fs.basename(path) == "bat" then
-          callback "ENOENT"
-          return
-        end
-        return fs_access(path, mode, callback)
-      end,
-    })
-  end)
-  run_picker("quickfix_list", {
-    source = { "a.txt|2|3|a two" },
-    chosen = { "a.txt|2|3|a two" },
-  })
-
-  test_helpers.expect_buffer(child, { name = workspace.a_file, cursor = { 2, 2 } })
-  test_helpers.expect_eventually(function()
-    return test_helpers.get_calls(child, "notifications")
-  end, {
-    { name = "notify", args = { "[fzf-nvim]: bat binary not found", vim.log.levels.WARN } },
   })
 end
 
@@ -1122,7 +1101,7 @@ T["buffer_lines()"]["lists the current buffer's lines as line number and text th
   run_picker "buffer_lines"
 
   expect_fzf_stdin { "1|alpha beta", "2|gamma¬delta" }
-  expect_fzf_args { "--delimiter=|", "--print-query" }
+  expect_fzf_args { "--delimiter=|" }
   expect_no_picker()
 end
 
@@ -1141,6 +1120,7 @@ T["buffer_lines()"]["moves the cursor to the first fuzzy match of the query in t
   run_picker("buffer_lines", {
     source = buffer_lines_entries,
     chosen = { "dlta", "2|gamma delta" },
+    opts = { options = { "--print-query" } },
   })
 
   test_helpers.expect_buffer(child, { name = "", cursor = { 2, 6 } })
@@ -1151,6 +1131,7 @@ T["buffer_lines()"]["finds the match column on a line containing the delimiter"]
   run_picker("buffer_lines", {
     source = { "1|gamma¬delta" },
     chosen = { "dlta", "1|gamma¬delta" },
+    opts = { options = { "--print-query" } },
   })
 
   test_helpers.expect_buffer(child, { name = "", cursor = { 1, 6 } })
@@ -1161,6 +1142,7 @@ T["buffer_lines()"]["converts the matched character position to a byte column"] 
   run_picker("buffer_lines", {
     source = { "1|a€b gamma" },
     chosen = { "gamma", "1|a€b gamma" },
+    opts = { options = { "--print-query" } },
   })
 
   test_helpers.expect_buffer(child, { name = "", cursor = { 1, 6 } })
@@ -1171,6 +1153,7 @@ T["buffer_lines()"]["moves the cursor to the start of the line when the query ma
   run_picker("buffer_lines", {
     source = buffer_lines_entries,
     chosen = { "zzz", "2|gamma delta" },
+    opts = { options = { "--print-query" } },
   })
 
   test_helpers.expect_buffer(child, { name = "", cursor = { 2, 0 } })
@@ -1181,7 +1164,7 @@ T["buffer_lines()"]["passes caller options through to fzf"] = function()
   run_picker("buffer_lines", {
     source = { "1|alpha beta" },
     chosen = { "", "1|alpha beta" },
-    opts = { options = { "--preview='echo {2}'" } },
+    opts = { options = { "--print-query", "--preview='echo {2}'" } },
   })
 
   test_helpers.expect_buffer(child, { name = "", cursor = { 1, 0 } })
@@ -1196,9 +1179,174 @@ T["buffer_lines()"]["leaves the cursor alone when only the query is printed"] = 
   run_picker("buffer_lines", {
     source = buffer_lines_entries,
     chosen = { "dlta" },
+    opts = { options = { "--print-query" } },
   })
 
   test_helpers.expect_buffer(child, { name = "", cursor = { 1, 2 } })
+end
+
+T["buffer_lines()"]["moves the cursor to the picked line when no query is printed"] = function()
+  open_buffer_lines { "alpha beta", "gamma delta", "third line" }
+  run_picker("buffer_lines", {
+    source = { "1|alpha beta", "3|third line" },
+    chosen = { "3|third line" },
+  })
+
+  test_helpers.expect_buffer(child, { name = "", cursor = { 3, 0 } })
+end
+
+--- @class GitWorkspace
+--- @field dir string
+--- @field modified_file string
+--- @field untracked_file string
+
+--- @param dir string
+--- @param args string[]
+local function git_in(dir, args)
+  local result = vim
+    .system(
+      vim.list_extend({
+        "git",
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "commit.gpgsign=false",
+      }, args),
+      { cwd = dir, text = true }
+    )
+    :wait()
+  assert(result.code == 0, result.stderr)
+end
+
+--- @return GitWorkspace
+local function make_git_workspace()
+  local dir = vim.fn.tempname()
+  vim.fs.mkdir(dir, { parents = true })
+  MiniTest.finally(function()
+    vim.fs.rm(dir, { recursive = true, force = true })
+  end)
+
+  --- @type GitWorkspace
+  local workspace = {
+    dir = dir,
+    modified_file = vim.fs.joinpath(dir, "a.txt"),
+    untracked_file = vim.fs.joinpath(dir, "new.txt"),
+  }
+  vim.fn.writefile({ "one", "two", "three" }, workspace.modified_file)
+  git_in(dir, { "init" })
+  git_in(dir, { "add", "a.txt" })
+  git_in(dir, { "commit", "-m", "init" })
+  vim.fn.writefile({ "one", "two changed", "three" }, workspace.modified_file)
+  vim.fn.writefile({ "untracked" }, workspace.untracked_file)
+  child.lua_func(function(path)
+    vim.cmd.cd(path)
+  end, dir)
+
+  return workspace
+end
+
+T["git_status()"] = new_set()
+
+T["git_status()"]["lists git status entries as status and path through the script"] = function()
+  make_git_workspace()
+  prefer_real_nvim()
+  run_picker "git_status"
+
+  expect_fake_file("stdin", { " M|a.txt", "??|new.txt" })
+  expect_fzf_args(git_status_args())
+  expect_no_picker()
+end
+
+T["git_status()"]["edits the picked file at its first changed hunk"] = function()
+  local workspace = make_git_workspace()
+  run_picker("git_status", {
+    source = { " M|a.txt", "??|new.txt" },
+    chosen = { " M|a.txt" },
+  })
+
+  test_helpers.expect_buffer(child, { name = workspace.modified_file, cursor = { 2, 0 } })
+end
+
+T["git_status()"]["opens several picks in the quickfix list"] = function()
+  make_git_workspace()
+  run_picker("git_status", {
+    source = { " M|a.txt", "??|new.txt" },
+    chosen = { " M|a.txt", "??|new.txt" },
+  })
+
+  test_helpers.expect_quickfix(child, {
+    items = {
+      { filename = "a.txt", lnum = 1 },
+      { filename = "new.txt", lnum = 1 },
+    },
+    quickfix_open = true,
+  })
+end
+
+T["git_status()"]["lists the new path of a renamed file"] = function()
+  local workspace = make_git_workspace()
+  git_in(workspace.dir, { "mv", "a.txt", "b.txt" })
+  prefer_real_nvim()
+  run_picker "git_status"
+
+  expect_fake_file("stdin", { "RM|b.txt", "??|new.txt" })
+  expect_no_picker()
+end
+
+T["git_status()"]["threads a per-call delimiter into the script and the fzf flag"] = function()
+  make_git_workspace()
+  prefer_real_nvim()
+  run_picker("git_status", { opts = { delimiter = ";" } })
+
+  expect_fake_file("stdin", { " M;a.txt", "??;new.txt" })
+  expect_fzf_args(git_status_args ";")
+  expect_no_picker()
+end
+
+T["git_status()"]["passes caller options through to fzf"] = function()
+  local workspace = make_git_workspace()
+  run_picker("git_status", {
+    source = { " M|a.txt", "??|new.txt" },
+    chosen = { " M|a.txt" },
+    opts = {
+      options = {
+        "--multi",
+        "--with-nth={2}",
+        "--preview=diff",
+      },
+    },
+  })
+
+  test_helpers.expect_buffer(child, { name = workspace.modified_file, cursor = { 2, 0 } })
+  expect_fzf_args {
+    "--delimiter=|",
+    "--multi",
+    "--with-nth={2}",
+    "--preview=diff",
+  }
+end
+
+T["git_status()"]["restore_git_file script restores a tracked file and removes an untracked one"] = function()
+  local workspace = make_git_workspace()
+  local script =
+    vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "restore_git_file.lua")
+
+  --- @param path string
+  local function run(path)
+    local config = vim.json.encode { delimiter = "|", path = path }
+    return vim
+      .system({ vim.v.progpath, "-l", script, "unused", config }, { cwd = workspace.dir, text = true })
+      :wait()
+  end
+
+  equality(run("a.txt").code, 0)
+  equality(vim.fn.readfile(workspace.modified_file), { "one", "two", "three" })
+  equality(vim.uv.fs_stat(workspace.untracked_file) ~= nil, true)
+
+  equality(run("new.txt").code, 0)
+  equality(vim.uv.fs_stat(workspace.untracked_file), nil)
 end
 
 return T

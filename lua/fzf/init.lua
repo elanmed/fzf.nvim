@@ -299,6 +299,7 @@ end
 local bundled_script_defaults = {
   delete_mark = { mark = "{1}" },
   delete_buffer = { bufnr = "{1}" },
+  restore_git_file = { path = "{2}" },
 }
 
 --- @param path string path to a script, or a bundled script name
@@ -475,25 +476,15 @@ M.command_history = function(opts)
   })
 end
 
-local quickfix_list_options = {
-  "--multi",
-  [[--preview='bat --style=numbers --color=always {1} --highlight-line {2}']],
-  [[--preview-window='+{2}/3']],
-}
-
 --- @param opts? FzfPickerOpts
 M.quickfix_list = function(opts)
   vim.cmd.cclose()
-  cb_async(function()
-    warn_if_missing "bat"
-    file_picker(opts, {
-      script = "get_qf_list",
-      options = quickfix_list_options,
-      filename_index = 1,
-      lnum_index = 2,
-      col_index = 3,
-    })
-  end)()
+  file_picker(opts, {
+    script = "get_qf_list",
+    filename_index = 1,
+    lnum_index = 2,
+    col_index = 3,
+  })
 end
 
 --- @param opts? FzfPickerOpts
@@ -512,27 +503,24 @@ M.quickfix_stack = function(opts)
   })
 end
 
-local buffer_lines_options = { "--print-query" }
-
 --- @param opts? FzfPickerOpts
 M.buffer_lines = function(opts)
   local bufnr = vim.api.nvim_get_current_buf()
   bundled_picker(opts, {
     script = "get_lines",
     config = { bufnr = bufnr },
-    options = buffer_lines_options,
     make_sinks = function(delimiter)
       return {
         sinklist = function(entries)
-          local query = entries[1]
-          local picked = entries[2]
-          if picked == nil then
+          local fields = M.parse_entry(entries[#entries], delimiter)
+          local lnum_1i = #fields > 1 and tonumber(fields[1]) or nil
+          if lnum_1i == nil then
             return
           end
 
-          local lnum_1i = tonumber(M.parse_entry(picked, delimiter)[1])
-          if lnum_1i == nil then
-            return
+          local query = entries[1]
+          if #entries == 1 then
+            query = ""
           end
 
           local line =
@@ -543,6 +531,73 @@ M.buffer_lines = function(opts)
             col_0i = vim.str_byteindex(line, "utf-32", positions[1][1])
           end
           vim.api.nvim_win_set_cursor(0, { lnum_1i, col_0i })
+        end,
+      }
+    end,
+  })
+end
+
+--- @param line string
+--- @return integer?
+local hunk_new_start = function(line)
+  if not vim.startswith(line, "@@") then
+    return nil
+  end
+  local range = vim.nonnil(vim.split(line, " ", { plain = true })[3], "")
+  local start = vim.split(range, ",", { plain = true })[1]
+  return tonumber(vim.nonnil(start, ""):sub(2))
+end
+
+--- @async
+--- @param file string
+--- @return integer
+local first_changed_line = function(file)
+  local result = vim.async.await(
+    3,
+    vim.system,
+    { "git", "diff", "--unified=0", "HEAD", "--", file },
+    { text = true }
+  ) --[[@as vim.SystemCompleted]]
+  ensure_main_loop()
+  if result.code ~= 0 then
+    notify(vim.log.levels.ERROR, "git diff failed: %s", vim.trim(result.stderr))
+    return 1
+  end
+
+  for _, line in ipairs(vim.split(result.stdout, "\n", { plain = true })) do
+    local start = hunk_new_start(line)
+    if start ~= nil then
+      return math.max(1, start)
+    end
+  end
+  return 1
+end
+
+--- @async
+--- @param file string
+local edit_first_hunk = function(file)
+  vim.cmd.edit(vim.fn.fnameescape(file))
+  local lnum_1i = first_changed_line(file)
+  ensure_main_loop()
+  vim.api.nvim_win_set_cursor(0, { lnum_1i, 0 })
+end
+
+--- @param opts? FzfPickerOpts
+M.git_status = function(opts)
+  bundled_picker(opts, {
+    script = "get_git_status",
+    make_sinks = function(delimiter)
+      local qf_sinklist = file_sinklist { delimiter = delimiter, filename_index = 2 }
+      return {
+        --- @async
+        --- @param entries string[]
+        sinklist = function(entries)
+          if #entries > 1 then
+            return qf_sinklist(entries)
+          end
+
+          local fields = M.parse_entry(entries[1], delimiter)
+          return edit_first_hunk(vim.nonnil(fields[2], entries[1]))
         end,
       }
     end,

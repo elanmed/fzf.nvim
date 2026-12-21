@@ -8,9 +8,10 @@ Run `fzf` over entries in a floating terminal and send the picks to a sink.
 - `buffers()` — jump to a listed, loaded buffer in the working directory; multiple picks fill the quickfix list.
 - `registers()` — yank a numbered register to the unnamed and clipboard registers.
 - `command_history()` — pick a recent command-line history entry and re-run it.
-- `quickfix_list()` — jump to an entry in the current quickfix list, previewing the file with `bat`; multiple picks fill the quickfix list.
+- `quickfix_list()` — jump to an entry in the current quickfix list; multiple picks fill the quickfix list; no default fzf flags.
 - `quickfix_stack()` — pick a list from the quickfix stack, making it current and opening the quickfix window.
-- `buffer_lines()` — pick a line of the current buffer and move the cursor to it, or to the query's first fuzzy match.
+- `buffer_lines()` — pick a line of the current buffer and move the cursor to it, or to the query's first fuzzy match when the caller passes `--print-query`.
+- `git_status()` — pick changed files from `git status`; one pick edits at the first changed hunk, several fill the quickfix list; no default fzf flags — `get_git_status` and `restore_git_file` are referenceable via `script()`.
 
 ## Scripts
 
@@ -25,6 +26,8 @@ Referenceable through `script(name)`:
 - `get_lines` — list a buffer's lines as `line|text`.
 - `get_qf_list` — list the current quickfix entries as `path|line|column|text`.
 - `get_qf_stack` — list the quickfix stack as `number|title|size|first-item`.
+- `get_git_status` — list git status entries as `status|path`, with renames reduced to the new path.
+- `restore_git_file` — restore the tracked file in field 2, or remove it when untracked.
 
 ## API
 
@@ -69,6 +72,9 @@ M.quickfix_stack = function(opts)
 
 --- @param opts? FzfPickerOpts
 M.buffer_lines = function(opts)
+
+--- @param opts? FzfPickerOpts
+M.git_status = function(opts)
 
 --- @param path string path to a script, or a bundled script name
 --- @param config? table<string, any>
