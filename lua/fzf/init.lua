@@ -348,14 +348,16 @@ local file_sinklist = function(opts)
       local fields = M.parse_entry(entry, opts.delimiter)
       return {
         filename = fields[opts.filename_index],
-        lnum = field_position(fields, opts.lnum_index),
-        col = field_position(fields, opts.col_index),
+        lnum_1i = field_position(fields, opts.lnum_index),
+        col_1i = field_position(fields, opts.col_index),
       }
     end, entries)
     if #picks == 1 then
       vim.cmd.edit(vim.fn.fnameescape(picks[1].filename))
       if opts.lnum_index ~= nil then
-        vim.api.nvim_win_set_cursor(0, { picks[1].lnum, picks[1].col - 1 })
+        local lnum_1i = picks[1].lnum_1i
+        local col_0i = picks[1].col_1i - 1
+        vim.api.nvim_win_set_cursor(0, { lnum_1i, col_0i })
       end
       return
     end
@@ -363,8 +365,8 @@ local file_sinklist = function(opts)
     local qf_entries = vim.tbl_map(function(pick)
       return {
         filename = pick.filename,
-        lnum = pick.lnum,
-        col = pick.col,
+        lnum = pick.lnum_1i,
+        col = pick.col_1i,
         text = pick.filename,
       }
     end, picks)
