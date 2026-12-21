@@ -227,19 +227,25 @@ local function run_picker(picker, run)
   end, picker, run.opts)
 end
 
+--- @param name string
 --- @param expected string[]
-local function expect_fzf_stdin(expected)
+local function expect_fake_file(name, expected)
   test_helpers.expect_eventually(function()
-    if vim.uv.fs_stat(fake_file "stdin") == nil then
+    if vim.uv.fs_stat(fake_file(name)) == nil then
       return {}
     end
-    return vim.fn.readfile(fake_file "stdin")
+    return vim.fn.readfile(fake_file(name))
   end, expected)
 end
 
 --- @param expected string[]
+local function expect_fzf_stdin(expected)
+  expect_fake_file("stdin", expected)
+end
+
+--- @param expected string[]
 local function expect_fzf_args(expected)
-  test_helpers.expect_lines(fake_file "args", expected)
+  expect_fake_file("args", expected)
 end
 
 local function expect_no_picker()
@@ -409,8 +415,8 @@ T["open()"]["hands the chosen entry to sink"] = function()
   end, { "alpha" })
   equality(child.lua_get "_G.sinklist_calls", {})
   equality(test_helpers.get_calls(child, "notifications"), {})
-  test_helpers.expect_lines(fake_file "args", { "--delimiter=|" })
-  test_helpers.expect_lines(fake_file "stdin", { "alpha", "beta" })
+  expect_fzf_args { "--delimiter=|" }
+  expect_fzf_stdin { "alpha", "beta" }
   equality(child.lua_func(float_window_config), false)
 end
 
@@ -476,10 +482,7 @@ T["open()"]["passes caller options to fzf"] = function()
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sink_calls"
   end, { "alpha" })
-  test_helpers.expect_lines(
-    fake_file "args",
-    { "--delimiter=|", "--multi", "--bind=tab:select+up" }
-  )
+  expect_fzf_args { "--delimiter=|", "--multi", "--bind=tab:select+up" }
 end
 
 T["open()"]["feeds a shell-command source to fzf"] = function()
@@ -494,7 +497,7 @@ T["open()"]["feeds a shell-command source to fzf"] = function()
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sink_calls"
   end, { "from shell" })
-  test_helpers.expect_lines(fake_file "stdin", { "from shell" })
+  expect_fzf_stdin { "from shell" }
 end
 
 T["parse_entry()"] = new_set()
@@ -584,8 +587,8 @@ T["open()"]["feeds a bundled script source through plain nvim -l with servername
   equality(vim.uv.fs_stat(nvim_args[2]) ~= nil, true)
   equality(nvim_args[3], child.lua_get "vim.v.servername")
   test_helpers.expect_json(nvim_args[4], { delimiter = "|", bufnr = 42 })
-  test_helpers.expect_lines(fake_file "stdin", { "1|first", "2|second" })
-  test_helpers.expect_lines(fake_file "args", { "--delimiter=|" })
+  expect_fzf_stdin { "1|first", "2|second" }
+  expect_fzf_args { "--delimiter=|" }
 end
 
 T["open()"]["threads a per-call delimiter into the fzf flag and script config"] = function()
@@ -605,7 +608,7 @@ T["open()"]["threads a per-call delimiter into the fzf flag and script config"] 
 
   local nvim_args = vim.fn.readfile(fake_file "nvim_args")
   test_helpers.expect_json(nvim_args[4], { delimiter = ";", bufnr = 7 })
-  test_helpers.expect_lines(fake_file "args", { "--delimiter=;" })
+  expect_fzf_args { "--delimiter=;" }
 end
 
 T["open()"]["errors and opens no window when a bundled script is missing"] = function()
@@ -1012,6 +1015,92 @@ T["quickfix_list()"]["warns but still opens the picker when bat is missing"] = f
   end, {
     { name = "notify", args = { "[fzf-nvim]: bat binary not found", vim.log.levels.WARN } },
   })
+end
+
+--- @class QuickfixStackFixture
+--- @field title string
+--- @field items vim.quickfix.entry[]
+
+--- @param lists QuickfixStackFixture[]
+local function set_quickfix_stack(lists)
+  child.lua_func(
+    --- @param entries_by_list QuickfixStackFixture[]
+    function(entries_by_list)
+      for _, list in ipairs(entries_by_list) do
+        vim.fn.setqflist({}, " ", { items = list.items, title = list.title })
+      end
+    end,
+    lists
+  )
+end
+
+--- @type QuickfixStackFixture
+local first_stack_list = {
+  title = "first list",
+  items = { { filename = "a.txt", lnum = 1, text = "first error" } },
+}
+
+T["quickfix_stack()"] = new_set()
+
+T["quickfix_stack()"]["lists each list by number, title, size and first item through the script"] = function()
+  set_quickfix_stack {
+    first_stack_list,
+    {
+      title = "second list",
+      items = {
+        { filename = "b.txt", lnum = 2, text = "b|error" },
+        { filename = "c.txt", lnum = 3, text = "second error" },
+      },
+    },
+    { title = "empty list", items = {} },
+  }
+  prefer_real_nvim()
+  run_picker "quickfix_stack"
+
+  expect_fzf_stdin {
+    "1|first list|1|first error",
+    "2|second list|2|b¬error",
+    "3|empty list|0|",
+  }
+  expect_no_picker()
+end
+
+T["quickfix_stack()"]["makes the picked list current and opens the quickfix window"] = function()
+  set_quickfix_stack {
+    first_stack_list,
+    { title = "second list", items = { { filename = "b.txt", lnum = 2, text = "second error" } } },
+  }
+  run_picker("quickfix_stack", {
+    source = { "1|first list|1|first error", "2|second list|1|second error" },
+    chosen = { "1|first list|1|first error" },
+  })
+
+  test_helpers.expect_eventually(function()
+    return child.lua_func(function()
+      local quickfix_open = false
+      for _, win in ipairs(vim.api.nvim_list_wins()) do
+        if vim.bo[vim.api.nvim_win_get_buf(win)].buftype == "quickfix" then
+          quickfix_open = true
+        end
+      end
+      return {
+        number = vim.fn.getqflist({ nr = 0 }).nr,
+        first_item = vim.fn.getqflist()[1].text,
+        quickfix_open = quickfix_open,
+      }
+    end)
+  end, { number = 1, first_item = "first error", quickfix_open = true })
+end
+
+T["quickfix_stack()"]["passes caller options through to fzf"] = function()
+  set_quickfix_stack { first_stack_list }
+  run_picker("quickfix_stack", {
+    source = { "1|first list|1|first error" },
+    chosen = { "1|first list|1|first error" },
+    opts = { options = { "--multi", "--preview='echo {2}'" } },
+  })
+
+  expect_fzf_args { "--delimiter=|", "--multi", "--preview=echo {2}" }
 end
 
 return T

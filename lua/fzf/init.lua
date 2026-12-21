@@ -496,4 +496,20 @@ M.quickfix_list = function(opts)
   end)()
 end
 
+--- @param opts? FzfPickerOpts
+M.quickfix_stack = function(opts)
+  bundled_picker(opts, {
+    script = "get_qf_stack",
+    make_sinks = function(delimiter)
+      return {
+        sink = function(entry)
+          local qf_id = M.parse_entry(entry, delimiter)[1]
+          vim.cmd.chistory(qf_id)
+          vim.cmd.copen()
+        end,
+      }
+    end,
+  })
+end
+
 return M

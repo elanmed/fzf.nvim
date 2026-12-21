@@ -29,6 +29,8 @@ FEATURES                                                        *fzf-features*
   it.
 - `quickfix_list()` — jump to an entry in the current quickfix list,
   previewing the file with `bat`; multiple picks fill the quickfix list.
+- `quickfix_stack()` — pick a list from the quickfix stack, making it
+  current and opening the quickfix window.
 
 ------------------------------------------------------------------------------
 SCRIPTS                                                          *fzf-scripts*
@@ -47,6 +49,8 @@ Referenceable through `script(name)`:
   first.
 - `get_qf_list` — list the current quickfix entries as
   `path|line|column|text`.
+- `get_qf_stack` — list the quickfix stack as
+  `number|title|size|first-item`.
 
 ------------------------------------------------------------------------------
 API                                                                  *fzf-api*
@@ -87,6 +91,9 @@ API                                                                  *fzf-api*
     
     --- @param opts? FzfPickerOpts
     M.quickfix_list = function(opts)
+    
+    --- @param opts? FzfPickerOpts
+    M.quickfix_stack = function(opts)
     
     --- @param path string path to a script, or a bundled script name
     --- @param config? table<string, any>

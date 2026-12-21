@@ -9,6 +9,7 @@ Run `fzf` over entries in a floating terminal and send the picks to a sink.
 - `registers()` — yank a numbered register to the unnamed and clipboard registers.
 - `command_history()` — pick a recent command-line history entry and re-run it.
 - `quickfix_list()` — jump to an entry in the current quickfix list, previewing the file with `bat`; multiple picks fill the quickfix list.
+- `quickfix_stack()` — pick a list from the quickfix stack, making it current and opening the quickfix window.
 
 ## Scripts
 
@@ -21,6 +22,7 @@ Referenceable through `script(name)`:
 - `get_registers` — list numbered registers as `number|value`.
 - `get_command_history` — list recent command-line history entries, newest first.
 - `get_qf_list` — list the current quickfix entries as `path|line|column|text`.
+- `get_qf_stack` — list the quickfix stack as `number|title|size|first-item`.
 
 ## API
 
@@ -59,6 +61,9 @@ M.command_history = function(opts)
 
 --- @param opts? FzfPickerOpts
 M.quickfix_list = function(opts)
+
+--- @param opts? FzfPickerOpts
+M.quickfix_stack = function(opts)
 
 --- @param path string path to a script, or a bundled script name
 --- @param config? table<string, any>
