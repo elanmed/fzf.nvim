@@ -4,11 +4,11 @@
 
 **Blocked by:** 09 (Script bridge and entry parsing)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `buffer_lines()` lists the current buffer's lines as line number and text, with the query printed on selection
-- [ ] with an empty query the cursor moves to the start of the picked line; with a query it moves to the first fuzzy match in the file name field
-- [ ] picking without a line leaves the cursor alone
-- [ ] the picker is exported, its README section and regenerated vimdoc
-- [ ] tests assert the listed lines and the resulting cursor position
-- [ ] `make test`, `make lint`, `make format` pass
+- [x] `buffer_lines()` lists the current buffer's lines as line number and text, with the query printed on selection
+- [x] with an empty query the cursor moves to the start of the picked line; with a query it moves to the first fuzzy match in the file name field
+- [x] picking without a line leaves the cursor alone
+- [x] the picker is exported, its README section and regenerated vimdoc
+- [x] tests assert the listed lines and the resulting cursor position
+- [x] `make test`, `make lint`, `make format` pass

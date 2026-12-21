@@ -10,6 +10,7 @@ Run `fzf` over entries in a floating terminal and send the picks to a sink.
 - `command_history()` — pick a recent command-line history entry and re-run it.
 - `quickfix_list()` — jump to an entry in the current quickfix list, previewing the file with `bat`; multiple picks fill the quickfix list.
 - `quickfix_stack()` — pick a list from the quickfix stack, making it current and opening the quickfix window.
+- `buffer_lines()` — pick a line of the current buffer and move the cursor to it, or to the query's first fuzzy match.
 
 ## Scripts
 
@@ -21,6 +22,7 @@ Referenceable through `script(name)`:
 - `get_buffers` — list listed, loaded buffers in the working directory as `bufnr|relative-path`.
 - `get_registers` — list numbered registers as `number|value`.
 - `get_command_history` — list recent command-line history entries, newest first.
+- `get_lines` — list a buffer's lines as `line|text`.
 - `get_qf_list` — list the current quickfix entries as `path|line|column|text`.
 - `get_qf_stack` — list the quickfix stack as `number|title|size|first-item`.
 
@@ -64,6 +66,9 @@ M.quickfix_list = function(opts)
 
 --- @param opts? FzfPickerOpts
 M.quickfix_stack = function(opts)
+
+--- @param opts? FzfPickerOpts
+M.buffer_lines = function(opts)
 
 --- @param path string path to a script, or a bundled script name
 --- @param config? table<string, any>

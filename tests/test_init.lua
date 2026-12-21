@@ -1103,4 +1103,102 @@ T["quickfix_stack()"]["passes caller options through to fzf"] = function()
   expect_fzf_args { "--delimiter=|", "--multi", "--preview=echo {2}" }
 end
 
+--- @param lines string[]
+local function open_buffer_lines(lines)
+  child.lua_func(function(buffer_lines)
+    local bufnr = vim.api.nvim_create_buf(true, false)
+    vim.api.nvim_set_current_buf(bufnr)
+    vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, buffer_lines)
+  end, lines)
+end
+
+local buffer_lines_entries = { "1|alpha beta", "2|gamma delta" }
+
+T["buffer_lines()"] = new_set()
+
+T["buffer_lines()"]["lists the current buffer's lines as line number and text through the script"] = function()
+  open_buffer_lines { "alpha beta", "gamma|delta" }
+  prefer_real_nvim()
+  run_picker "buffer_lines"
+
+  expect_fzf_stdin { "1|alpha beta", "2|gamma¬delta" }
+  expect_fzf_args { "--delimiter=|", "--print-query" }
+  expect_no_picker()
+end
+
+T["buffer_lines()"]["moves the cursor to the start of the picked line on an empty query"] = function()
+  open_buffer_lines { "alpha beta", "gamma delta", "third line" }
+  run_picker("buffer_lines", {
+    source = { "1|alpha beta", "3|third line" },
+    chosen = { "", "3|third line" },
+  })
+
+  test_helpers.expect_buffer(child, { name = "", cursor = { 3, 0 } })
+end
+
+T["buffer_lines()"]["moves the cursor to the first fuzzy match of the query in the line"] = function()
+  open_buffer_lines { "alpha beta", "gamma delta" }
+  run_picker("buffer_lines", {
+    source = buffer_lines_entries,
+    chosen = { "dlta", "2|gamma delta" },
+  })
+
+  test_helpers.expect_buffer(child, { name = "", cursor = { 2, 6 } })
+end
+
+T["buffer_lines()"]["finds the match column on a line containing the delimiter"] = function()
+  open_buffer_lines { "gamma|delta" }
+  run_picker("buffer_lines", {
+    source = { "1|gamma¬delta" },
+    chosen = { "dlta", "1|gamma¬delta" },
+  })
+
+  test_helpers.expect_buffer(child, { name = "", cursor = { 1, 6 } })
+end
+
+T["buffer_lines()"]["converts the matched character position to a byte column"] = function()
+  open_buffer_lines { "a€b gamma" }
+  run_picker("buffer_lines", {
+    source = { "1|a€b gamma" },
+    chosen = { "gamma", "1|a€b gamma" },
+  })
+
+  test_helpers.expect_buffer(child, { name = "", cursor = { 1, 6 } })
+end
+
+T["buffer_lines()"]["moves the cursor to the start of the line when the query matches nothing"] = function()
+  open_buffer_lines { "alpha beta", "gamma delta" }
+  run_picker("buffer_lines", {
+    source = buffer_lines_entries,
+    chosen = { "zzz", "2|gamma delta" },
+  })
+
+  test_helpers.expect_buffer(child, { name = "", cursor = { 2, 0 } })
+end
+
+T["buffer_lines()"]["passes caller options through to fzf"] = function()
+  open_buffer_lines { "alpha beta" }
+  run_picker("buffer_lines", {
+    source = { "1|alpha beta" },
+    chosen = { "", "1|alpha beta" },
+    opts = { options = { "--preview='echo {2}'" } },
+  })
+
+  test_helpers.expect_buffer(child, { name = "", cursor = { 1, 0 } })
+  expect_fzf_args { "--delimiter=|", "--print-query", "--preview=echo {2}" }
+end
+
+T["buffer_lines()"]["leaves the cursor alone when only the query is printed"] = function()
+  open_buffer_lines { "alpha beta", "gamma delta" }
+  child.lua_func(function()
+    vim.api.nvim_win_set_cursor(0, { 1, 2 })
+  end)
+  run_picker("buffer_lines", {
+    source = buffer_lines_entries,
+    chosen = { "dlta" },
+  })
+
+  test_helpers.expect_buffer(child, { name = "", cursor = { 1, 2 } })
+end
+
 return T

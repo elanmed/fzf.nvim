@@ -512,4 +512,41 @@ M.quickfix_stack = function(opts)
   })
 end
 
+local buffer_lines_options = { "--print-query" }
+
+--- @param opts? FzfPickerOpts
+M.buffer_lines = function(opts)
+  local bufnr = vim.api.nvim_get_current_buf()
+  bundled_picker(opts, {
+    script = "get_lines",
+    config = { bufnr = bufnr },
+    options = buffer_lines_options,
+    make_sinks = function(delimiter)
+      return {
+        sinklist = function(entries)
+          local query = entries[1]
+          local picked = entries[2]
+          if picked == nil then
+            return
+          end
+
+          local lnum_1i = tonumber(M.parse_entry(picked, delimiter)[1])
+          if lnum_1i == nil then
+            return
+          end
+
+          local line =
+            vim.nonnil(vim.api.nvim_buf_get_lines(bufnr, lnum_1i - 1, lnum_1i, false)[1], "")
+          local col_0i = 0
+          local positions = vim.fn.matchfuzzypos({ line }, query)[2]
+          if query ~= "" and #positions > 0 then
+            col_0i = vim.str_byteindex(line, "utf-32", positions[1][1])
+          end
+          vim.api.nvim_win_set_cursor(0, { lnum_1i, col_0i })
+        end,
+      }
+    end,
+  })
+end
+
 return M
