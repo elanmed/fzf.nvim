@@ -25,6 +25,7 @@ A spec at `docs/fzf/spec.md` for turning the user's `lua/feature_complete/shell_
 
 ## Decisions so far
 
+- [Script bridge and entry parsing](issues/09-script-bridge-and-entry-parsing.md): shipped scripts live under `lua/fzf/scripts/` with a sibling `lib.lua` (socket connect, JSON config, sanitize/write_entry); `open` takes `{ script, config }` script sources and a `delimiter` (default `|`) threaded into the fzf flag and script JSON; `script(path)` returns the plain `nvim -l <path> <servername> '<json>'` command; `parse_entry(entry, delimiter)` splits fields by index.
 - [Perf fix for the headless script spawn](issues/07-script-spawn-perf-fix.md): flag cleanup only — spawn scripts as plain `nvim -l <script> <servername> '<json>'`, no `--clean`/`-u NONE`/`-i NONE`/`--headless`; no worker, no extra inlining.
 - [Baseline benchmark of the current picker implementation](issues/02-baseline-benchmark.md): every picker's open-to-first-paint is ~20 ms median (±1 ms) — script-backed, inline and shell sources alike — so the cost is fixed overhead (fzf start + terminal paint), not source spawn; floor ~5 ms. Harness at `~/.config/nvim/scripts/benchmark_pickers.lua`.
 - **Async core**: no blocking `vim.fn` I/O — binary checks go through `vim.uv.fs_access`, the sink output file is read/unlinked with `vim.uv` + `vim.async.await`, health versions run `vim.system`; `open()` returns before the window opens (tests poll) and async continuations `vim.async.sleep(0)` back to the main loop before window, notify or sink work.

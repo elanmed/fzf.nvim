@@ -4,11 +4,11 @@
 
 **Blocked by:** 08 (Picker core and test harness)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] shipped scripts resolve from the plugin's own runtime files and run as plain `nvim -l <path> <servername> '<json>'` — no `--clean`, `-u NONE`, `-i NONE` or `--headless` (each is redundant under `-l`, and `--clean` costs ~4 ms)
-- [ ] a script's stdout lines become the picker's entries; content containing the delimiter or newlines is sanitized at the source
-- [ ] `script(path)` returns the command string with the servername filled in and the path shell-escaped; it resolves paths only
-- [ ] the shared parse helper splits an entry by the picker's delimiter and returns fields by index
-- [ ] tests cover the script resolution, the argv shape and the parser; the spawn is stubbed at the process boundary
-- [ ] `make test`, `make lint`, `make format` pass
+- [x] shipped scripts resolve from the plugin's own runtime files and run as plain `nvim -l <path> <servername> '<json>'` — no `--clean`, `-u NONE`, `-i NONE` or `--headless` (each is redundant under `-l`, and `--clean` costs ~4 ms)
+- [x] a script's stdout lines become the picker's entries; content containing the delimiter or newlines is sanitized at the source
+- [x] `script(path)` returns the command string with the servername filled in and the path shell-escaped; it resolves paths only
+- [x] the shared parse helper splits an entry by the picker's delimiter and returns fields by index
+- [x] tests cover the script resolution, the argv shape and the parser; the spawn is stubbed at the process boundary
+- [x] `make test`, `make lint`, `make format` pass

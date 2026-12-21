@@ -6,7 +6,7 @@ See the Makefile for the available development, test, lint, format, documentatio
 
 - Native APIs only, zero Lua dependencies.
 - Plain string helpers only (`vim.split`, `vim.trim`, `vim.fs`): no regexes, no Lua pattern matching.
-- Async over blocking: use `vim.async` with `vim.uv`/`vim.system` for filesystem, process and executable checks. Keep `vim.fn` for non-blocking helpers with no native equivalent (`tempname`, `shellescape`, `jobstart`). After an `await`, `vim.async.sleep(0)` back to the main loop before calling Neovim APIs or sinks. Mark functions that call `vim.async.await` with `--- @async`; helpers that spawn and return a task (`vim.async.run(...)`) stay plain.
+- Async over blocking in plugin code: use `vim.async` with `vim.uv`/`vim.system` for filesystem, process and executable checks. Keep `vim.fn` for non-blocking helpers with no native equivalent (`tempname`, `shellescape`, `jobstart`). After an `await`, `vim.async.sleep(0)` back to the main loop before calling Neovim APIs or sinks. Mark functions that call `vim.async.await` with `--- @async`; helpers that spawn and return a task (`vim.async.run(...)`) stay plain. Test files may use `vim.fn` freely.
 - Type all functions and fields with LuaLS annotations; `make lint` passes at Warning level.
 - Write comments only when asked.
 

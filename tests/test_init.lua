@@ -2,6 +2,7 @@ local MiniTest = require "mini.test"
 local new_set = MiniTest.new_set
 local child = MiniTest.new_child_neovim()
 local test_helpers = require "tests._helpers"
+local equality = MiniTest.expect.equality
 
 --- @class FakeFzf
 --- @field dir string
@@ -11,16 +12,24 @@ local test_helpers = require "tests._helpers"
 --- @field emit_file string
 --- @field release_file string
 --- @field done_file string
+--- @field nvim_args_file string
+--- @field nvim_out_file string
+
+--- @class ScriptSourceSpec
+--- @field script string
+--- @field config? table<string, any>
 
 --- @class OpenFixtureOpts
---- @field source? string|string[]
+--- @field source? string|string[]|ScriptSourceSpec
 --- @field options? string[]
+--- @field delimiter? string
 --- @field height? number
 --- @field sink_mode "none"|"sink"|"sinklist"
 
 --- @class OpenRecordingOpts
---- @field source? string|string[]
+--- @field source? string|string[]|ScriptSourceSpec
 --- @field options? string[]
+--- @field delimiter? string
 --- @field height? number
 --- @field sink? fun(entry: string)
 --- @field sinklist? fun(entries: string[])
@@ -54,6 +63,8 @@ local function make_fake_fzf()
     emit_file = vim.fs.joinpath(dir, "emit"),
     release_file = vim.fs.joinpath(dir, "release"),
     done_file = vim.fs.joinpath(dir, "done"),
+    nvim_args_file = vim.fs.joinpath(dir, "nvim_args"),
+    nvim_out_file = vim.fs.joinpath(dir, "nvim_out"),
   }
   vim.fn.mkdir(fake_fzf.bin, "p")
 
@@ -77,6 +88,20 @@ touch "$FAKE_FZF_DONE_FILE"
   vim.fn.writefile(vim.split(vim.trim(script), "\n", { plain = true }), fzf_path)
   vim.fn.setfperm(fzf_path, "rwxr-xr-x")
 
+  local nvim_script = [[
+#!/usr/bin/env bash
+: > "$FAKE_NVIM_ARGS_FILE"
+for arg in "$@"; do
+  printf '%s\n' "$arg" >> "$FAKE_NVIM_ARGS_FILE"
+done
+if [ -f "$FAKE_NVIM_OUT_FILE" ]; then
+  cat "$FAKE_NVIM_OUT_FILE"
+fi
+]]
+  local nvim_path = vim.fs.joinpath(fake_fzf.bin, "nvim")
+  vim.fn.writefile(vim.split(vim.trim(nvim_script), "\n", { plain = true }), nvim_path)
+  vim.fn.setfperm(nvim_path, "rwxr-xr-x")
+
   return fake_fzf
 end
 
@@ -88,6 +113,8 @@ local function use_fake_fzf(fake_fzf)
   vim.env.FAKE_FZF_EMIT_FILE = fake_fzf.emit_file
   vim.env.FAKE_FZF_RELEASE_FILE = fake_fzf.release_file
   vim.env.FAKE_FZF_DONE_FILE = fake_fzf.done_file
+  vim.env.FAKE_NVIM_ARGS_FILE = fake_fzf.nvim_args_file
+  vim.env.FAKE_NVIM_OUT_FILE = fake_fzf.nvim_out_file
 end
 
 local function release_fzf()
@@ -123,6 +150,7 @@ local function open_with_recording_sinks(open_opts)
   local opts = {
     source = open_opts.source,
     options = open_opts.options,
+    delimiter = open_opts.delimiter,
     height = open_opts.height,
   }
   if open_opts.sink_mode == "sink" then
@@ -281,7 +309,7 @@ T["open()"]["exposes the window and buffer in the FzfOpen user event"] = functio
     title = { { "Marks" } },
     buftype = "terminal",
   })
-  MiniTest.expect.equality(child.lua_get "_G.open_events", { child.lua_func(float_window_ids) })
+  equality(child.lua_get "_G.open_events", { child.lua_func(float_window_ids) })
 end
 
 T["open()"]["ends above the command line when cmdheight is larger"] = function()
@@ -318,11 +346,11 @@ T["open()"]["hands the chosen entry to sink"] = function()
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sink_calls"
   end, { "alpha" })
-  MiniTest.expect.equality(child.lua_get "_G.sinklist_calls", {})
-  MiniTest.expect.equality(test_helpers.get_calls(child, "notifications"), {})
-  MiniTest.expect.equality(vim.fn.readfile(fake.args_file), {})
-  MiniTest.expect.equality(vim.fn.readfile(fake.stdin_file), { "alpha", "beta" })
-  MiniTest.expect.equality(child.lua_func(float_window_config), false)
+  equality(child.lua_get "_G.sinklist_calls", {})
+  equality(test_helpers.get_calls(child, "notifications"), {})
+  test_helpers.expect_lines(fake.args_file, { "--delimiter=|" })
+  test_helpers.expect_lines(fake.stdin_file, { "alpha", "beta" })
+  equality(child.lua_func(float_window_config), false)
 end
 
 T["open()"]["hands all chosen entries to sinklist"] = function()
@@ -337,7 +365,7 @@ T["open()"]["hands all chosen entries to sinklist"] = function()
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sinklist_calls"
   end, { { "alpha", "beta" } })
-  MiniTest.expect.equality(child.lua_get "_G.sink_calls", {})
+  equality(child.lua_get "_G.sink_calls", {})
 end
 
 T["open()"]["aborts silently when nothing is chosen"] = function()
@@ -354,8 +382,8 @@ T["open()"]["aborts silently when nothing is chosen"] = function()
   test_helpers.expect_eventually(function()
     return child.lua_func(float_window_config)
   end, false)
-  MiniTest.expect.equality(child.lua_get "_G.sinklist_calls", {})
-  MiniTest.expect.equality(test_helpers.get_calls(child, "notifications"), {})
+  equality(child.lua_get "_G.sinklist_calls", {})
+  equality(test_helpers.get_calls(child, "notifications"), {})
 end
 
 T["open()"]["warns and opens no window when fzf is missing"] = function()
@@ -371,7 +399,7 @@ T["open()"]["warns and opens no window when fzf is missing"] = function()
   end, {
     { name = "notify", args = { "[fzf-nvim]: fzf binary not found", vim.log.levels.WARN } },
   })
-  MiniTest.expect.equality(child.lua_func(float_window_config), false)
+  equality(child.lua_func(float_window_config), false)
 end
 
 T["open()"]["passes caller options to fzf"] = function()
@@ -387,7 +415,7 @@ T["open()"]["passes caller options to fzf"] = function()
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sink_calls"
   end, { "alpha" })
-  MiniTest.expect.equality(vim.fn.readfile(fake.args_file), { "--multi", "--bind=tab:select+up" })
+  test_helpers.expect_lines(fake.args_file, { "--delimiter=|", "--multi", "--bind=tab:select+up" })
 end
 
 T["open()"]["feeds a shell-command source to fzf"] = function()
@@ -402,7 +430,107 @@ T["open()"]["feeds a shell-command source to fzf"] = function()
   test_helpers.expect_eventually(function()
     return child.lua_get "_G.sink_calls"
   end, { "from shell" })
-  MiniTest.expect.equality(vim.fn.readfile(fake.stdin_file), { "from shell" })
+  test_helpers.expect_lines(fake.stdin_file, { "from shell" })
+end
+
+T["parse_entry()"] = new_set()
+
+T["parse_entry()"]["splits an entry by the delimiter into fields by index"] = function()
+  equality(
+    require("fzf").parse_entry("mark|12|src/init.lua", "|"),
+    { "mark", "12", "src/init.lua" }
+  )
+end
+
+T["parse_entry()"]["defaults the delimiter to a pipe"] = function()
+  equality(require("fzf").parse_entry "a|b", { "a", "b" })
+end
+
+T["parse_entry()"]["splits with a per-call delimiter"] = function()
+  equality(require("fzf").parse_entry("a;b;c", ";"), { "a", "b", "c" })
+end
+
+T["script()"] = new_set()
+
+T["script()"]["returns the nvim -l command with escaped path, servername and config"] = function()
+  local path = "/tmp/my script/run.lua"
+  local expected = ([[nvim -l '/tmp/my script/run.lua' %s '{"delimiter":"|"}']]):format(
+    vim.fn.shellescape(vim.v.servername)
+  )
+  equality(require("fzf").script(path), expected)
+end
+
+T["script lib"] = new_set()
+
+T["script lib"]["sanitizes delimiters and newlines to the internal placeholder"] = function()
+  local lib = dofile(vim.fs.joinpath(vim.fn.getcwd(), "lua", "fzf", "scripts", "lib.lua"))
+  equality(lib.sanitize("a|b\nc", "|"), "a¬b¬c")
+  equality(lib.sanitize("a;b\nc", ";"), "a¬b¬c")
+  equality(lib.sanitize("plain", "|"), "plain")
+end
+
+T["open()"]["feeds a shipped script source through plain nvim -l with servername and config"] = function()
+  vim.fn.writefile({ "1|first", "2|second" }, fake.nvim_out_file)
+  vim.fn.writefile({ "2|second" }, fake.emit_file)
+  release_fzf()
+  child.lua_func(open_with_recording_sinks, {
+    source = { script = "get_lines", config = { bufnr = 42 } },
+    height = 0.5,
+    sink_mode = "sink",
+  })
+
+  test_helpers.expect_eventually(function()
+    return child.lua_get "_G.sink_calls"
+  end, { "2|second" })
+
+  local nvim_args = vim.fn.readfile(fake.nvim_args_file)
+  local expected_path = vim.fs.joinpath(vim.fn.getcwd(), "lua", "fzf", "scripts", "get_lines.lua")
+  equality(#nvim_args, 4)
+  equality(nvim_args[1], "-l")
+  equality(nvim_args[2], expected_path)
+  equality(vim.uv.fs_stat(nvim_args[2]) ~= nil, true)
+  equality(nvim_args[3], child.lua_get "vim.v.servername")
+  test_helpers.expect_json(nvim_args[4], { delimiter = "|", bufnr = 42 })
+  test_helpers.expect_lines(fake.stdin_file, { "1|first", "2|second" })
+  test_helpers.expect_lines(fake.args_file, { "--delimiter=|" })
+end
+
+T["open()"]["threads a per-call delimiter into the fzf flag and script config"] = function()
+  vim.fn.writefile({ "1;first", "2;second" }, fake.nvim_out_file)
+  vim.fn.writefile({ "1;first" }, fake.emit_file)
+  release_fzf()
+  child.lua_func(open_with_recording_sinks, {
+    source = { script = "get_lines", config = { bufnr = 7 } },
+    delimiter = ";",
+    height = 0.5,
+    sink_mode = "sink",
+  })
+
+  test_helpers.expect_eventually(function()
+    return child.lua_get "_G.sink_calls"
+  end, { "1;first" })
+
+  local nvim_args = vim.fn.readfile(fake.nvim_args_file)
+  test_helpers.expect_json(nvim_args[4], { delimiter = ";", bufnr = 7 })
+  test_helpers.expect_lines(fake.args_file, { "--delimiter=;" })
+end
+
+T["open()"]["errors and opens no window when a shipped script is missing"] = function()
+  child.lua_func(open_with_recording_sinks, {
+    source = { script = "no_such_script" },
+    height = 0.5,
+    sink_mode = "sink",
+  })
+
+  test_helpers.expect_eventually(function()
+    return test_helpers.get_calls(child, "notifications")
+  end, {
+    {
+      name = "notify",
+      args = { "[fzf-nvim]: script not found: no_such_script", vim.log.levels.ERROR },
+    },
+  })
+  equality(child.lua_func(float_window_config), false)
 end
 
 return T

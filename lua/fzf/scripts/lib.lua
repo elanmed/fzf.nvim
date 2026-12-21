@@ -1,0 +1,45 @@
+--- @class FzfScriptLib
+--- @field connect fun(servername: string): integer
+--- @field config fun(): table<string, any>
+--- @field sanitize fun(content: string, delimiter: string): string
+--- @field write_entry fun(fields: string[], delimiter: string)
+
+local M = {}
+
+--- @param servername string
+--- @return integer
+M.connect = function(servername)
+  assert(servername ~= nil and servername ~= "", "Missing arg1: servername")
+  local chan = vim.fn.sockconnect("pipe", servername, { rpc = true })
+  assert(chan ~= 0, "Could not connect to " .. servername)
+  return chan
+end
+
+--- @return table<string, any>
+M.config = function()
+  local raw = arg[#arg]
+  local decoded = vim.json.decode(raw)
+  if type(decoded) ~= "table" then
+    return {}
+  end
+  return decoded --[[@as table<string, any>]]
+end
+
+--- @param content string
+--- @param delimiter string
+--- @return string
+M.sanitize = function(content, delimiter)
+  local collapsed = table.concat(vim.split(content, "\n", { plain = true }), "¬")
+  return table.concat(vim.split(collapsed, delimiter, { plain = true }), "¬")
+end
+
+--- @param fields string[]
+--- @param delimiter string
+M.write_entry = function(fields, delimiter)
+  local sanitized = vim.tbl_map(function(field)
+    return M.sanitize(field, delimiter)
+  end, fields)
+  io.write(table.concat(sanitized, delimiter) .. "\n")
+end
+
+return M

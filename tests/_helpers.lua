@@ -63,6 +63,24 @@ M.expect_eventually = MiniTest.new_expectation(
   end
 )
 
+M.expect_json = MiniTest.new_expectation("decoded JSON matching value", function(encoded, expected)
+  local ok, decoded = pcall(vim.json.decode, encoded)
+  return ok and vim.deep_equal(decoded, expected)
+end, function(encoded, expected)
+  return string.format("JSON: %s\nExpected: %s", encoded, vim.inspect(expected))
+end)
+
+M.expect_lines = MiniTest.new_expectation("file lines matching value", function(path, expected)
+  return vim.deep_equal(vim.fn.readfile(path), expected)
+end, function(path, expected)
+  return string.format(
+    "File: %s\nObserved: %s\nExpected: %s",
+    path,
+    vim.inspect(vim.fn.readfile(path)),
+    vim.inspect(expected)
+  )
+end)
+
 M.make_temp_dir = function()
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, "p")

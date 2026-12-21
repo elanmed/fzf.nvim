@@ -24,6 +24,64 @@ local ensure_main_loop = function()
   vim.async.sleep(0)
 end
 
+--- @param name string
+--- @return string?
+local resolve_script = function(name)
+  local relative = ("lua/fzf/scripts/%s.lua"):format(name)
+  return vim.api.nvim_get_runtime_file(relative, false)[1]
+end
+
+--- @param path string
+--- @param config table<string, any>
+--- @return string
+local script_command = function(path, config)
+  return table.concat({
+    "nvim",
+    "-l",
+    vim.fn.shellescape(path),
+    vim.fn.shellescape(vim.v.servername),
+    vim.fn.shellescape(vim.json.encode(config)),
+  }, " ")
+end
+
+--- @param entries string[]
+--- @return string
+local entries_command = function(entries)
+  return ("echo %s"):format(vim.fn.shellescape(table.concat(entries, "\n")))
+end
+
+--- @param script_source FzfScriptSource
+--- @param delimiter string
+--- @return string?
+local script_source_command = function(script_source, delimiter)
+  local path = resolve_script(script_source.script)
+  if path == nil then
+    notify(vim.log.levels.ERROR, "script not found: %s", script_source.script)
+    return nil
+  end
+  local config = vim.tbl_extend("force", script_source.config or {}, { delimiter = delimiter })
+  return script_command(path, config)
+end
+
+--- @param source string|string[]|FzfScriptSource?
+--- @param delimiter string
+--- @return string?, boolean
+local build_source = function(source, delimiter)
+  if source == nil then
+    return nil, true
+  end
+  if type(source) == "string" then
+    return source, true
+  end
+  local script_source = source --[[@as FzfScriptSource]]
+  if script_source.script ~= nil then
+    local command = script_source_command(script_source, delimiter)
+    return command, command ~= nil
+  end
+  local entries = source --[[@as string[] ]]
+  return entries_command(entries), true
+end
+
 --- @async
 --- @param binary string
 --- @return boolean
@@ -86,9 +144,14 @@ local read_lines = function(path)
   end)
 end
 
+--- @class FzfScriptSource
+--- @field script string shipped script name under lua/fzf/scripts
+--- @field config? table<string, any> per-call JSON config passed to the script
+
 --- @class FzfOpenOpts
---- @field source? string|string[]
+--- @field source? string|string[]|FzfScriptSource
 --- @field options? string[]
+--- @field delimiter? string single-character entry delimiter, defaults to "|"
 --- @field height? number fraction of the editor height, 0 to 1
 --- @field sink? fun(entry: string)
 --- @field sinklist? fun(entries: string[])
@@ -113,6 +176,18 @@ local open_async = function(opts)
   local window_height = function(lines)
     return math.max(1, math.floor(lines * height))
   end
+
+  local delimiter = opts.delimiter or "|"
+  local source, source_ok = build_source(opts.source, delimiter)
+  if not source_ok then
+    return false
+  end
+
+  local options = vim.list_extend(
+    { "fzf", ("--delimiter=%s"):format(vim.fn.shellescape(delimiter)) },
+    opts.options or {}
+  )
+  local bare_cmd = table.concat(options, " ")
 
   local sink_temp = vim.fn.tempname()
 
@@ -150,19 +225,6 @@ local open_async = function(opts)
     end,
   })
 
-  local source = (function()
-    local source_arg = opts.source
-    if type(source_arg) == "string" then
-      return source_arg
-    end
-    if type(source_arg) == "table" then
-      return ("echo %s"):format(vim.fn.shellescape(table.concat(source_arg, "\n")))
-    end
-    return nil
-  end)()
-
-  local options = vim.list_extend({ "fzf" }, opts.options or {})
-  local bare_cmd = table.concat(options, " ")
   if source ~= nil then
     bare_cmd = source .. " | " .. bare_cmd
   end
@@ -205,6 +267,19 @@ M.open = function(opts)
     return open_async(opts)
   end
   vim.async.run(run):raise_on_error()
+end
+
+--- @param path string
+--- @return string
+M.script = function(path)
+  return script_command(path, { delimiter = "|" })
+end
+
+--- @param entry string
+--- @param delimiter? string
+--- @return string[]
+M.parse_entry = function(entry, delimiter)
+  return vim.split(entry, delimiter or "|", { plain = true })
 end
 
 return M
