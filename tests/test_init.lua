@@ -2032,6 +2032,50 @@ T["oldfiles()"]["threads a per-call delimiter into the script and the fzf flag"]
   expect_no_picker()
 end
 
+T["search_history()"] = new_set()
+
+T["search_history()"]["lists the 15 most recent search patterns newest first"] = function()
+  child.lua_func(function()
+    vim.fn.histdel "/"
+    for i = 1, 17 do
+      vim.fn.histadd("/", ("search-%d"):format(i))
+    end
+  end)
+  prefer_real_nvim()
+  run_picker "search_history"
+
+  expect_fzf_stdin {
+    "search-17",
+    "search-16",
+    "search-15",
+    "search-14",
+    "search-13",
+    "search-12",
+    "search-11",
+    "search-10",
+    "search-9",
+    "search-8",
+    "search-7",
+    "search-6",
+    "search-5",
+    "search-4",
+    "search-3",
+  }
+  expect_fzf_args { "--delimiter=|" }
+  expect_no_picker()
+end
+
+T["search_history()"]["leaves the chosen pattern on the search line"] = function()
+  run_picker("search_history", {
+    source = { "second", "first" },
+    chosen = { "second" },
+  })
+
+  test_helpers.expect_eventually(function()
+    return child.lua_get [[vim.fn.getcmdtype() .. "|" .. vim.fn.getcmdline()]]
+  end, "/|second")
+end
+
 T["rg()"] = new_set()
 
 T["rg()"]["lists ripgrep matches as path, line, column and text through the script"] = function()

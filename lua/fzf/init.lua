@@ -1,7 +1,7 @@
 local M = {}
 
 local DEFAULT_DELIMITER = "|"
-local COMMAND_HISTORY_LIMIT = 15
+local HISTORY_LIMIT = 15
 
 --- @param level vim.log.levels
 --- @param msg string
@@ -582,7 +582,7 @@ end
 M.command_history = function(opts)
   bundled_picker(opts, {
     script = "get_command_history",
-    config = { limit = COMMAND_HISTORY_LIMIT },
+    config = { limit = HISTORY_LIMIT },
     make_sinks = function()
       return {
         sink = function(entry)
@@ -822,6 +822,22 @@ end
 --- @param opts? FzfPickerOpts
 M.oldfiles = function(opts)
   file_picker(opts, { script = "get_oldfiles", filename_index = 1 })
+end
+
+--- @param opts? FzfPickerOpts
+M.search_history = function(opts)
+  bundled_picker(opts, {
+    script = "get_search_history",
+    config = { limit = HISTORY_LIMIT },
+    make_sinks = function()
+      return {
+        --- @param entry string
+        sink = function(entry)
+          vim.api.nvim_feedkeys("/" .. entry, "n", false)
+        end,
+      }
+    end,
+  })
 end
 
 --- @class FzfRgOpts : FzfPickerOpts

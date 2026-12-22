@@ -51,6 +51,8 @@ FEATURES                                                        *fzf-features*
   the position, several open in the quickfix list; no default fzf flags.
 - `oldfiles()` — pick a recently used file; one pick edits it, several fill
   the quickfix list; no default fzf flags.
+- `search_history()` — pick a recent search pattern and leave it on the
+  search line; no default fzf flags.
 - `rg()` — search the project with ripgrep at full height, toggling ripgrep
   and fzf filtering on `ctrl-r`/`ctrl-f` with the query preserved; accepts
   preset `flags`, an initial `query`, `include`/`exclude` result patterns and
@@ -98,6 +100,7 @@ Referenceable through `script(name)`:
   `path|line|column|severity|message`.
 - `get_oldfiles` — list the recent files Neovim remembers, cwd-relative
   where possible.
+- `get_search_history` — list recent search patterns, newest first.
 - `get_rg_results` — run ripgrep with the `query` from the config, or from
   the argument the picker puts before it, and list matches as
   `path|line|column|text`, filtered by the configured `include`/`exclude`
@@ -174,6 +177,9 @@ API                                                                  *fzf-api*
     
     --- @param opts? FzfPickerOpts
     M.oldfiles = function(opts)
+    
+    --- @param opts? FzfPickerOpts
+    M.search_history = function(opts)
     
     --- @class FzfRgOpts : FzfPickerOpts
     --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
