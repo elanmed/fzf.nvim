@@ -2,7 +2,6 @@
 local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 
 lib.run(function(ctx)
-  local delimiter = ctx.delimiter
   local result = vim
     .system({ "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard" }, { text = true })
     :wait()
@@ -19,6 +18,6 @@ lib.run(function(ctx)
   end
   table.sort(paths)
   for _, path in ipairs(paths) do
-    lib.write_entry({ path }, delimiter)
+    lib.write_entry(ctx, { path = path })
   end
 end)

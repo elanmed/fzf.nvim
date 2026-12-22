@@ -2,8 +2,6 @@
 local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 
 lib.run(function(ctx)
-  local delimiter = ctx.delimiter
-
   --- @class QuickfixStackItem
   --- @field text string
 
@@ -27,7 +25,12 @@ lib.run(function(ctx)
       if info.items[1] ~= nil then
         first_text = info.items[1].text
       end
-      lib.write_entry({ tostring(info.nr), info.title, tostring(info.size), first_text }, delimiter)
+      lib.write_entry(ctx, {
+        nr = tostring(info.nr),
+        title = info.title,
+        size = tostring(info.size),
+        text = first_text,
+      })
     end
   end
 end)

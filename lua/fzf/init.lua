@@ -40,6 +40,25 @@ local codec = script_lib.codec
 
 M.codec = codec
 
+--- @type table<string, string[]>
+local field_layouts = {
+  get_buffers = { "bufnr", "path" },
+  get_colorschemes = { "name" },
+  get_diagnostics = { "path", "lnum", "col", "severity", "message" },
+  get_files = { "path" },
+  get_git_status = { "status", "path" },
+  get_help_tags = { "tag", "path" },
+  get_keymaps = { "mode", "lhs", "desc", "rhs" },
+  get_lines = { "lnum", "text" },
+  get_local_marks = { "name", "lnum" },
+  get_oldfiles = { "path" },
+  get_qf_list = { "path", "lnum", "col", "text" },
+  get_qf_stack = { "nr", "title", "size", "text" },
+  get_registers = { "index", "value" },
+  get_rg_results = { "path", "lnum", "col", "text" },
+  global_marks = { "name", "lnum", "path" },
+}
+
 --- @class FzfScriptCommand
 --- @field path string
 --- @field config table<string, any>
@@ -89,8 +108,11 @@ local bundled_command = function(spec)
   if path == nil then
     return nil
   end
-  local config =
-    vim.tbl_extend("force", vim.nonnil(spec.config, {}), { delimiter = spec.delimiter })
+  local config = vim.tbl_extend(
+    "force",
+    vim.nonnil(spec.config, {}),
+    { delimiter = spec.delimiter, fields = field_layouts[spec.name] }
+  )
   return script_command { path = path, config = config }
 end
 
@@ -377,12 +399,28 @@ M.replay = function()
   vim.async.run(run):raise_on_error()
 end
 
---- @type table<string, table<string, any>>
+--- @class FzfScriptFieldRef
+--- @field script string bundled script whose entry layout holds the field
+--- @field field string field name within that layout
+
+--- @type table<string, table<string, FzfScriptFieldRef>>
 local bundled_script_defaults = {
-  delete_mark = { mark = "{1}" },
-  delete_buffer = { bufnr = "{1}" },
-  restore_git_file = { path = "{2}" },
+  delete_mark = { mark = { script = "get_local_marks", field = "name" } },
+  delete_buffer = { bufnr = { script = "get_buffers", field = "bufnr" } },
+  restore_git_file = { path = { script = "get_git_status", field = "path" } },
 }
+
+--- @param ref FzfScriptFieldRef
+--- @return string fzf placeholder for the field's position in its layout
+local field_placeholder = function(ref)
+  for index, name in ipairs(vim.nonnil(field_layouts[ref.script], {})) do
+    if name == ref.field then
+      return ("{%d}"):format(index)
+    end
+  end
+  notify(vim.log.levels.ERROR, "unknown field: %s.%s", ref.script, ref.field)
+  return ""
+end
 
 --- @param path string path to a script, or a bundled script name
 --- @param config? table<string, any>
@@ -391,7 +429,10 @@ M.script = function(path, config)
   local resolved = resolve_script(path)
   local defaults = {}
   if resolved ~= nil then
-    defaults = vim.nonnil(bundled_script_defaults[path], {})
+    for key, ref in pairs(vim.nonnil(bundled_script_defaults[path], {})) do
+      defaults[key] = field_placeholder(ref)
+    end
+    defaults.fields = field_layouts[path]
   end
   local script_config =
     vim.tbl_extend("force", { delimiter = codec.delimiter }, defaults, vim.nonnil(config, {}))
@@ -405,39 +446,40 @@ M.parse_entry = function(entry, delimiter)
   return codec.fields(entry, delimiter)
 end
 
---- @class FzfFileFields
---- @field filename_index integer
---- @field lnum_index? integer
---- @field col_index? integer
+--- @alias FzfEntryReader fun(entry: string): table<string, string|nil>
 
---- @param fields string[]
---- @param index integer?
+--- @param fields table<string, string|nil>
+--- @param name string?
 --- @return integer
-local field_position = function(fields, index)
-  if index == nil then
+local field_position = function(fields, name)
+  if name == nil then
     return 1
   end
-  return math.max(1, vim.nonnil(tonumber(fields[index]), 1))
+  return math.max(1, vim.nonnil(tonumber(fields[name]), 1))
 end
 
---- @class FzfFileSinklistOpts : FzfFileFields
---- @field delimiter string
+--- @class FzfJumpSinks
+--- @field type "jump"
+--- @field filename string field holding the path to edit
+--- @field lnum? string field holding the 1-based line number
+--- @field col? string field holding the 1-based column
 
---- @param opts FzfFileSinklistOpts
+--- @param opts FzfJumpSinks
+--- @param read FzfEntryReader
 --- @return fun(entries: string[])
-local file_sinklist = function(opts)
+local file_sinklist = function(opts, read)
   return function(entries)
     local picks = vim.tbl_map(function(entry)
-      local fields = M.parse_entry(entry, opts.delimiter)
+      local fields = read(entry)
       return {
-        filename = fields[opts.filename_index],
-        lnum_1i = field_position(fields, opts.lnum_index),
-        col_1i = field_position(fields, opts.col_index),
+        filename = vim.nonnil(fields[opts.filename], ""),
+        lnum_1i = field_position(fields, opts.lnum),
+        col_1i = field_position(fields, opts.col),
       }
     end, entries)
     if #picks == 1 then
       vim.cmd.edit(vim.fn.fnameescape(picks[1].filename))
-      if opts.lnum_index ~= nil then
+      if opts.lnum ~= nil then
         local lnum_1i = picks[1].lnum_1i
         local col_0i = picks[1].col_1i - 1
         vim.api.nvim_win_set_cursor(0, { lnum_1i, col_0i })
@@ -462,13 +504,10 @@ end
 --- @field sink? fun(entry: string)
 --- @field sinklist? fun(entries: string[])
 
---- @class FzfJumpSinks : FzfFileFields
---- @field type "jump"
-
 --- @class FzfCallbackSinks
 --- @field type "callback"
---- @field sink? fun(entry: string, delimiter: string)
---- @field sinklist? fun(entries: string[], delimiter: string)
+--- @field sink? fun(entry: string, read: FzfEntryReader)
+--- @field sinklist? fun(entries: string[], read: FzfEntryReader)
 
 --- @class FzfPickerSpec
 --- @field script string
@@ -476,33 +515,38 @@ end
 --- @field options? string[] picker flags, passed to fzf before the caller's options
 --- @field sinks FzfJumpSinks|FzfCallbackSinks
 
---- @param sinks FzfJumpSinks|FzfCallbackSinks
+--- @param script string bundled script whose layout the entries follow
 --- @param delimiter string
+--- @return FzfEntryReader
+local entry_reader = function(script, delimiter)
+  local fields = vim.nonnil(field_layouts[script], {})
+  --- @param entry string
+  --- @return table<string, string|nil>
+  return function(entry)
+    return codec.read(entry, fields, delimiter)
+  end
+end
+
+--- @param sinks FzfJumpSinks|FzfCallbackSinks
+--- @param read FzfEntryReader
 --- @return FzfPickerSinks
-local picker_sinks = function(sinks, delimiter)
+local picker_sinks = function(sinks, read)
   if sinks.type == "jump" then
-    return {
-      sinklist = file_sinklist {
-        delimiter = delimiter,
-        filename_index = sinks.filename_index,
-        lnum_index = sinks.lnum_index,
-        col_index = sinks.col_index,
-      },
-    }
+    return { sinklist = file_sinklist(sinks, read) }
   end
 
   local sink = nil
   local entry_callback = sinks.sink
   if entry_callback ~= nil then
     sink = function(entry)
-      return entry_callback(entry, delimiter)
+      return entry_callback(entry, read)
     end
   end
   local sinklist = nil
   local entries_callback = sinks.sinklist
   if entries_callback ~= nil then
     sinklist = function(entries)
-      return entries_callback(entries, delimiter)
+      return entries_callback(entries, read)
     end
   end
   return { sink = sink, sinklist = sinklist }
@@ -522,7 +566,7 @@ local bundled_picker = function(opts, spec)
     vim.list_extend({}, vim.nonnil(spec.options, {})),
     vim.nonnil(picker_opts.options, {})
   )
-  local sinks = picker_sinks(spec.sinks, delimiter)
+  local sinks = picker_sinks(spec.sinks, entry_reader(spec.script, delimiter))
   M.open {
     source = source,
     options = options,
@@ -552,7 +596,7 @@ M.ui_select = function(items, opts, on_choice)
     },
     replayable = false,
     sink = function(entry)
-      local index = tonumber(M.parse_entry(entry)[1])
+      local index = tonumber(codec.fields(entry)[1])
       if index == nil then
         on_choice(nil, nil)
         return
@@ -569,13 +613,13 @@ end
 M.global_marks = function(opts)
   bundled_picker(opts, {
     script = "global_marks",
-    sinks = { type = "jump", filename_index = 3, lnum_index = 2 },
+    sinks = { type = "jump", filename = "path", lnum = "lnum" },
   })
 end
 
 --- @param opts? FzfPickerOpts
 M.buffers = function(opts)
-  bundled_picker(opts, { script = "get_buffers", sinks = { type = "jump", filename_index = 2 } })
+  bundled_picker(opts, { script = "get_buffers", sinks = { type = "jump", filename = "path" } })
 end
 
 --- @param opts? FzfPickerOpts
@@ -584,8 +628,8 @@ M.registers = function(opts)
     script = "get_registers",
     sinks = {
       type = "callback",
-      sink = function(entry, delimiter)
-        local reg = M.parse_entry(entry, delimiter)[1]
+      sink = function(entry, read)
+        local reg = vim.nonnil(read(entry).index, "")
         local value = vim.fn.getreg(reg)
         vim.fn.setreg("", value)
         vim.fn.setreg("+", value)
@@ -601,7 +645,7 @@ M.command_history = function(opts)
     config = { limit = HISTORY_LIMIT },
     sinks = {
       type = "callback",
-      sink = function(entry, delimiter)
+      sink = function(entry)
         vim.api.nvim_feedkeys(":" .. entry .. "\n", "n", false)
       end,
     },
@@ -613,7 +657,7 @@ M.quickfix_list = function(opts)
   vim.cmd.cclose()
   bundled_picker(opts, {
     script = "get_qf_list",
-    sinks = { type = "jump", filename_index = 1, lnum_index = 2, col_index = 3 },
+    sinks = { type = "jump", filename = "path", lnum = "lnum", col = "col" },
   })
 end
 
@@ -623,8 +667,8 @@ M.quickfix_stack = function(opts)
     script = "get_qf_stack",
     sinks = {
       type = "callback",
-      sink = function(entry, delimiter)
-        local qf_id = M.parse_entry(entry, delimiter)[1]
+      sink = function(entry, read)
+        local qf_id = vim.nonnil(read(entry).nr, "")
         vim.cmd.chistory(qf_id)
         vim.cmd.copen()
       end,
@@ -640,9 +684,9 @@ M.buffer_lines = function(opts)
     config = { bufnr = bufnr },
     sinks = {
       type = "callback",
-      sinklist = function(entries, delimiter)
-        local fields = M.parse_entry(entries[#entries], delimiter)
-        local lnum_1i = #fields > 1 and tonumber(fields[1]) or nil
+      sinklist = function(entries, read)
+        local fields = read(entries[#entries])
+        local lnum_1i = tonumber(fields.lnum)
         if lnum_1i == nil then
           return
         end
@@ -718,14 +762,14 @@ M.git_status = function(opts)
       type = "callback",
       --- @async
       --- @param entries string[]
-      --- @param delimiter string
-      sinklist = function(entries, delimiter)
+      --- @param read FzfEntryReader
+      sinklist = function(entries, read)
         if #entries > 1 then
-          return file_sinklist { delimiter = delimiter, filename_index = 2 }(entries)
+          return file_sinklist({ type = "jump", filename = "path" }, read)(entries)
         end
 
-        local fields = M.parse_entry(entries[1], delimiter)
-        return edit_first_hunk(vim.nonnil(fields[2], entries[1]))
+        local fields = read(entries[1])
+        return edit_first_hunk(vim.nonnil(fields.path, entries[1]))
       end,
     },
   })
@@ -733,7 +777,7 @@ end
 
 --- @param opts? FzfPickerOpts
 M.files = function(opts)
-  bundled_picker(opts, { script = "get_files", sinks = { type = "jump", filename_index = 1 } })
+  bundled_picker(opts, { script = "get_files", sinks = { type = "jump", filename = "path" } })
 end
 
 --- @param opts? FzfPickerOpts
@@ -742,8 +786,8 @@ M.help_tags = function(opts)
     script = "get_help_tags",
     sinks = {
       type = "callback",
-      sink = function(entry, delimiter)
-        local tag = M.parse_entry(entry, delimiter)[1]
+      sink = function(entry, read)
+        local tag = read(entry).tag
         if tag == nil or tag == "" then
           return
         end
@@ -778,8 +822,8 @@ M.keymaps = function(opts)
     sinks = {
       type = "callback",
       --- @param entry string
-      sink = function(entry, delimiter)
-        local rhs = M.parse_entry(entry, delimiter)[4]
+      sink = function(entry, read)
+        local rhs = read(entry).rhs
         if rhs == nil then
           return
         end
@@ -802,8 +846,8 @@ M.colorschemes = function(opts)
     sinks = {
       type = "callback",
       --- @param entry string
-      sink = function(entry, delimiter)
-        local name = M.parse_entry(entry, delimiter)[1]
+      sink = function(entry, read)
+        local name = read(entry).name
         if name == nil or name == "" then
           return
         end
@@ -820,13 +864,13 @@ M.diagnostics = function(opts)
   bundled_picker(opts, {
     script = "get_diagnostics",
     config = { bufnr = vim.api.nvim_get_current_buf() },
-    sinks = { type = "jump", filename_index = 1, lnum_index = 2, col_index = 3 },
+    sinks = { type = "jump", filename = "path", lnum = "lnum", col = "col" },
   })
 end
 
 --- @param opts? FzfPickerOpts
 M.oldfiles = function(opts)
-  bundled_picker(opts, { script = "get_oldfiles", sinks = { type = "jump", filename_index = 1 } })
+  bundled_picker(opts, { script = "get_oldfiles", sinks = { type = "jump", filename = "path" } })
 end
 
 --- @param opts? FzfPickerOpts
@@ -837,7 +881,7 @@ M.search_history = function(opts)
     sinks = {
       type = "callback",
       --- @param entry string
-      sink = function(entry, delimiter)
+      sink = function(entry)
         vim.api.nvim_feedkeys("/" .. entry, "n", false)
       end,
     },
@@ -857,15 +901,15 @@ M.local_marks = function(opts)
     sinks = {
       type = "callback",
       --- @param entries string[]
-      sinklist = function(entries, delimiter)
+      sinklist = function(entries, read)
         local picks = vim.tbl_map(
           --- @param entry string
           --- @return FzfLocalMarkPick
           function(entry)
-            local fields = M.parse_entry(entry, delimiter)
+            local fields = read(entry)
             return {
-              name = vim.nonnil(fields[1], ""),
-              lnum_1i = field_position(fields, 2),
+              name = vim.nonnil(fields.name, ""),
+              lnum_1i = field_position(fields, "lnum"),
             }
           end,
           entries
@@ -922,6 +966,7 @@ M.rg = function(opts)
       include = picker_opts.include,
       exclude = picker_opts.exclude,
       delimiter = delimiter,
+      fields = field_layouts.get_rg_results,
     }
     local reload = script_command { path = path, config = config, query = "{q}" }
     local start = "start:unbind(ctrl-r)"
@@ -968,12 +1013,10 @@ M.rg = function(opts)
       options = vim.list_extend(vim.list_extend({}, options), vim.nonnil(picker_opts.options, {})),
       delimiter = delimiter,
       height = vim.nonnil(picker_opts.height, 1),
-      sinklist = file_sinklist {
-        delimiter = delimiter,
-        filename_index = 1,
-        lnum_index = 2,
-        col_index = 3,
-      },
+      sinklist = file_sinklist(
+        { type = "jump", filename = "path", lnum = "lnum", col = "col" },
+        entry_reader("get_rg_results", delimiter)
+      ),
     }
   end)()
 end

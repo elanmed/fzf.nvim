@@ -48,12 +48,12 @@ lib.run(function(ctx)
   for _, line in ipairs(vim.split(result.stdout, "\n", { plain = true, trimempty = true })) do
     local parts = vim.split(line, "\0", { plain = true })
     local fields = vim.split(vim.nonnil(parts[2], ""), delimiter, { plain = true })
-    local entry = lib.entry({
-      vim.nonnil(parts[1], ""),
-      vim.nonnil(fields[1], ""),
-      vim.nonnil(fields[2], ""),
-      table.concat(fields, delimiter, 3),
-    }, delimiter)
+    local entry = lib.entry(ctx, {
+      path = vim.nonnil(parts[1], ""),
+      lnum = vim.nonnil(fields[1], ""),
+      col = vim.nonnil(fields[2], ""),
+      text = table.concat(fields, delimiter, 3),
+    })
     if (include == nil or matches(include, entry)) and not matches(exclude, entry) then
       table.insert(entries, entry)
     end

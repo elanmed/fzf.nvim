@@ -9,6 +9,7 @@
 --- @field escape string internal placeholder standing in for the delimiter and newlines
 --- @field encode fun(content: string, delimiter?: string): string
 --- @field fields fun(entry: string, delimiter?: string): string[]
+--- @field read fun(entry: string, fields: string[], delimiter?: string): table<string, string|nil>
 --- @field entry fun(fields: string[], delimiter?: string): string
 
 --- @class FzfScriptLib
@@ -16,8 +17,8 @@
 --- @field connect fun(servername: string): integer
 --- @field config fun(): table<string, any>
 --- @field run fun(body: fun(ctx: FzfScriptContext))
---- @field entry fun(fields: string[], delimiter: string): string
---- @field write_entry fun(fields: string[], delimiter: string)
+--- @field entry fun(ctx: FzfScriptContext, values: table<string, string>): string
+--- @field write_entry fun(ctx: FzfScriptContext, values: table<string, string>)
 --- @field write_raw fun(content: string)
 --- @field relative_path fun(file: string, cwd: string): string?
 --- @field default_delimiter string
@@ -36,16 +37,30 @@ local encode_field = function(content, delimiter)
   return table.concat(vim.split(collapsed, separator, { plain = true }), ENTRY_ESCAPE)
 end
 
+--- @param entry string
+--- @param delimiter? string
+--- @return string[]
+local split_fields = function(entry, delimiter)
+  return vim.split(entry, vim.nonnil(delimiter, ENTRY_DELIMITER), { plain = true })
+end
+
 --- @type FzfEntryCodec
 local codec = {
   delimiter = ENTRY_DELIMITER,
   escape = ENTRY_ESCAPE,
   encode = encode_field,
+  fields = split_fields,
   --- @param entry string
+  --- @param fields string[]
   --- @param delimiter? string
-  --- @return string[]
-  fields = function(entry, delimiter)
-    return vim.split(entry, vim.nonnil(delimiter, ENTRY_DELIMITER), { plain = true })
+  --- @return table<string, string|nil>
+  read = function(entry, fields, delimiter)
+    local values = split_fields(entry, delimiter)
+    local named = {}
+    for index, name in ipairs(fields) do
+      named[name] = values[index]
+    end
+    return named
   end,
   --- @param fields string[]
   --- @param delimiter? string
@@ -133,12 +148,27 @@ M.relative_path = function(file, cwd)
   return vim.fs.relpath(cwd, file)
 end
 
-M.entry = codec.entry
+--- @param ctx FzfScriptContext
+--- @param values table<string, string>
+--- @return string
+M.entry = function(ctx, values)
+  local names = ctx.config.fields --[[@as string[] ]]
+  local fields = {}
+  for _, name in ipairs(names) do
+    local value = values[name]
+    assert(value ~= nil, ("missing field: %s"):format(name))
+    table.insert(fields, value)
+  end
+  for name in pairs(values) do
+    assert(vim.tbl_contains(names, name), ("unknown field: %s"):format(name))
+  end
+  return codec.entry(fields, ctx.delimiter)
+end
 
---- @param fields string[]
---- @param delimiter string
-M.write_entry = function(fields, delimiter)
-  io.write(M.entry(fields, delimiter) .. "\n")
+--- @param ctx FzfScriptContext
+--- @param values table<string, string>
+M.write_entry = function(ctx, values)
+  io.write(M.entry(ctx, values) .. "\n")
 end
 
 --- @param content string

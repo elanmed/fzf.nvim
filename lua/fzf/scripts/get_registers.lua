@@ -6,7 +6,7 @@ lib.run(function(ctx)
     --- @type string | nil
     local reg = ctx.request("nvim_call_function", "getreg", { tostring(i) })
     if reg ~= nil then
-      lib.write_entry({ tostring(i), reg }, ctx.delimiter)
+      lib.write_entry(ctx, { index = tostring(i), value = reg })
     end
   end
 end)

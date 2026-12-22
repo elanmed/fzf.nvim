@@ -2,7 +2,6 @@
 local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 
 lib.run(function(ctx)
-  local delimiter = ctx.delimiter
   local cwd = vim.uv.cwd()
   assert(cwd ~= nil)
 
@@ -33,10 +32,12 @@ lib.run(function(ctx)
     end
 
     local rel_file = lib.relative_path(filename, cwd)
-    lib.write_entry(
-      { vim.nonnil(rel_file, filename), tostring(entry.lnum), tostring(entry.col), entry.text },
-      delimiter
-    )
+    lib.write_entry(ctx, {
+      path = vim.nonnil(rel_file, filename),
+      lnum = tostring(entry.lnum),
+      col = tostring(entry.col),
+      text = entry.text,
+    })
     ::continue::
   end
 end)

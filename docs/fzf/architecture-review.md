@@ -67,7 +67,7 @@ tower.
 **Wins**: delete 15 closures · `file_picker` collapses into the spec ·
 leverage: one interface, N pickers · sinks become plain data to test.
 
-## 4. One field layout, declared once — Worth exploring
+## 4. One field layout, declared once — Worth exploring — done
 
 **Files**: `get_keymaps.lua:27`, `get_git_status.lua:24`, `global_marks.lua:42`,
 `init.lua:375-379`, `:707`, `:773`, `:861`, `tests/test_init.lua:580-597`

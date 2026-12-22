@@ -2,7 +2,6 @@
 local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 
 lib.run(function(ctx)
-  local delimiter = ctx.delimiter
   --- @type string[]
   local tags_files = ctx.request("nvim_get_runtime_file", "doc/tags*", true)
 
@@ -13,7 +12,7 @@ lib.run(function(ctx)
       local tag = fields[1]
       local file = fields[2]
       if tag ~= nil and file ~= nil and not vim.startswith(tag, "!_TAG_") then
-        lib.write_entry({ tag, vim.fs.joinpath(doc_dir, file) }, delimiter)
+        lib.write_entry(ctx, { tag = tag, path = vim.fs.joinpath(doc_dir, file) })
       end
     end
   end

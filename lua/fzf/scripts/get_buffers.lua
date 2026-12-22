@@ -2,7 +2,6 @@
 local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 
 lib.run(function(ctx)
-  local delimiter = ctx.delimiter
   local cwd = vim.uv.cwd()
   assert(cwd ~= nil)
 
@@ -36,7 +35,7 @@ lib.run(function(ctx)
       goto continue
     end
 
-    lib.write_entry({ tostring(bufnr), rel_path }, delimiter)
+    lib.write_entry(ctx, { bufnr = tostring(bufnr), path = rel_path })
     ::continue::
   end
 end)

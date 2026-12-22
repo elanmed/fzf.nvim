@@ -614,16 +614,25 @@ T["codec"]["joins encoded fields with the delimiter"] = function()
   equality(codec.entry({ "a", "b" }, ";"), "a;b")
 end
 
+T["codec"]["reads an entry into named fields"] = function()
+  local codec = require("fzf").codec
+  equality(codec.read("a;b;c", { "path", "lnum" }, ";"), { path = "a", lnum = "b" })
+  equality(codec.read("x|y", { "path", "lnum" }), { path = "x", lnum = "y" })
+end
+
 T["codec"]["splits an entry back into its fields"] = function()
   local codec = require("fzf").codec
   equality(codec.fields(codec.entry({ "a", "b;c" }, ";"), ";"), { "a", "b¬c" })
 end
 
-T["script lib"]["encodes entries through the shared codec"] = function()
+T["script lib"]["encodes entries through the shared codec in layout order"] = function()
   local codec = require("fzf").codec
   local lib = dofile(vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "lib.lua"))
   equality(lib.default_delimiter, codec.delimiter)
-  equality(lib.entry({ "we|ird", "two\nlines" }, "|"), "we¬ird|two¬lines")
+  local ctx = { config = { fields = { "path", "text" } }, delimiter = "|" }
+  equality(lib.entry(ctx, { text = "two\nlines", path = "we|ird" }), "we¬ird|two¬lines")
+  equality(pcall(lib.entry, ctx, { path = "only" }), false)
+  equality(pcall(lib.entry, ctx, { path = "a", text = "b", extra = "c" }), false)
 end
 
 T["script lib"]["keeps paths inside cwd relative and rejects outside prefixes"] = function()
@@ -655,7 +664,10 @@ T["open()"]["feeds a bundled script source through plain nvim -l with servername
   equality(nvim_args[2], expected_path)
   equality(vim.uv.fs_stat(nvim_args[2]) ~= nil, true)
   equality(nvim_args[3], child.lua_get "vim.v.servername")
-  test_helpers.expect_json(nvim_args[4], { delimiter = "|", bufnr = 42 })
+  test_helpers.expect_json(
+    nvim_args[4],
+    { delimiter = "|", bufnr = 42, fields = { "lnum", "text" } }
+  )
   expect_fzf_stdin { "1|first", "2|second" }
   expect_fzf_args { "--delimiter=|" }
 end
@@ -676,7 +688,10 @@ T["open()"]["threads a per-call delimiter into the fzf flag and script config"] 
   end, { "1;first" })
 
   local nvim_args = vim.fn.readfile(fake_file "nvim_args")
-  test_helpers.expect_json(nvim_args[4], { delimiter = ";", bufnr = 7 })
+  test_helpers.expect_json(
+    nvim_args[4],
+    { delimiter = ";", bufnr = 7, fields = { "lnum", "text" } }
+  )
   expect_fzf_args { "--delimiter=;" }
 end
 
@@ -1511,6 +1526,21 @@ T["git_status()"]["restore_git_file script restores a tracked file and removes a
   equality(vim.uv.fs_stat(workspace.untracked_file), nil)
 end
 
+--- @param args string[]
+--- @return string[] args with the reload script's JSON config blanked, its key order being runtime-defined
+local function strip_reload_config(args)
+  return vim.tbl_map(function(arg)
+    if not vim.startswith(arg, "--bind=") then
+      return arg
+    end
+    local head = vim.split(arg, "{q} '", { plain = true })[1]
+    if head == arg then
+      return arg
+    end
+    return head .. "{q} '{config}')"
+  end, args)
+end
+
 --- @return string[] fzf args without the per-session replay bind
 local function wait_for_fzf_args()
   test_helpers.expect_eventually(function()
@@ -1583,7 +1613,10 @@ local function rg_args(args, delimiter, query, extra, bind_start)
       vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "get_rg_results.lua")
     ),
     vim.fn.shellescape(child.lua_get "vim.v.servername"),
-    vim.fn.shellescape(vim.json.encode { delimiter = value })
+    vim.fn.shellescape(vim.json.encode {
+      delimiter = value,
+      fields = { "path", "lnum", "col", "text" },
+    })
   )
   local rg_path, fzf_path = rg_swap_paths(args)
   local rg_token = vim.fn.shellescape(rg_path)
@@ -2182,7 +2215,7 @@ T["rg()"]["lists ripgrep matches as path, line, column and text through the scri
     "sp ace.txt|1|7|space one",
     "we¬ird.txt|1|7|weird one",
   }
-  equality(args, rg_args(args, "|", "one"))
+  equality(strip_reload_config(args), strip_reload_config(rg_args(args, "|", "one")))
 end
 
 T["rg()"]["opens at full height"] = function()
@@ -2244,6 +2277,7 @@ T["rg()"]["passes preset flags, include and exclude patterns into the script con
     include = { "^[ab]" },
     exclude = { "^b" },
     delimiter = "|",
+    fields = { "path", "lnum", "col", "text" },
   })
 end
 
@@ -2280,7 +2314,10 @@ T["rg()"]["starts with an initial query and the start binding"] = function()
   run_picker("rg", { opts = { query = "one", bind_start = "backward-char" } })
   local args = wait_for_fzf_args()
 
-  equality(args, rg_args(args, "|", "one", {}, "backward-char"))
+  equality(
+    strip_reload_config(args),
+    strip_reload_config(rg_args(args, "|", "one", {}, "backward-char"))
+  )
   equality(fzf_bind(args, "start:"), "start:unbind(ctrl-r)+backward-char")
   expect_fzf_stdin {
     "a.txt|1|3|a one",
@@ -2301,7 +2338,10 @@ T["rg()"]["threads a per-call delimiter into the script, the fzf flag and the si
   equality(args[1], "--delimiter=;")
   local reload = vim.nonnil(rg_change_reload(args), "")
   local encoded = vim.split(reload, "{q} ", { plain = true })[2]
-  equality(vim.json.decode(vim.nonnil(encoded, ""):sub(2, -2)), { delimiter = ";" })
+  equality(
+    vim.json.decode(vim.nonnil(encoded, ""):sub(2, -2)),
+    { delimiter = ";", fields = { "path", "lnum", "col", "text" } }
+  )
   test_helpers.expect_buffer(child, { name = workspace.b_file, cursor = { 2, 2 } })
 end
 
@@ -2311,13 +2351,20 @@ T["rg()"]["passes caller options through to fzf"] = function()
   run_picker("rg", { opts = { options = { "--multi", "--preview='cat {1}'" } } })
   local args = wait_for_fzf_args()
 
-  equality(args, rg_args(args, "|", "", { "--multi", "--preview=cat {1}" }))
+  equality(
+    strip_reload_config(args),
+    strip_reload_config(rg_args(args, "|", "", { "--multi", "--preview=cat {1}" }))
+  )
 end
 
 T["rg()"]["reads the query from the config when the script gets no positional query"] = function()
   local workspace = make_workspace()
   local script = vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "get_rg_results.lua")
-  local config = vim.json.encode { delimiter = "|", query = "one" }
+  local config = vim.json.encode {
+    delimiter = "|",
+    query = "one",
+    fields = { "path", "lnum", "col", "text" },
+  }
   local result = vim
     .system({ vim.v.progpath, "-l", script, "unused", config }, { cwd = workspace.dir, text = true })
     :wait()

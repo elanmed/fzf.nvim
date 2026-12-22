@@ -2,7 +2,6 @@
 local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 
 lib.run(function(ctx)
-  local delimiter = ctx.delimiter
   local mode = vim.nonnil(ctx.config.mode, "n")
 
   --- @class KeymapScriptEntry
@@ -20,7 +19,12 @@ lib.run(function(ctx)
       if entry_mode == "" then
         entry_mode = mode
       end
-      lib.write_entry({ entry_mode, map.lhs, vim.nonnil(map.desc, ""), map.rhs }, delimiter)
+      lib.write_entry(ctx, {
+        mode = entry_mode,
+        lhs = map.lhs,
+        desc = vim.nonnil(map.desc, ""),
+        rhs = map.rhs,
+      })
     end
   end
 end)

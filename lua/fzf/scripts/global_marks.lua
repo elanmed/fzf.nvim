@@ -2,7 +2,6 @@
 local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 
 lib.run(function(ctx)
-  local delimiter = ctx.delimiter
   --- @class MarkListEntry
   --- @field file string
   --- @field mark string
@@ -34,7 +33,7 @@ lib.run(function(ctx)
       goto continue
     end
 
-    lib.write_entry({ name, tostring(mark_entry.pos[2]), rel_file }, delimiter)
+    lib.write_entry(ctx, { name = name, lnum = tostring(mark_entry.pos[2]), path = rel_file })
     ::continue::
   end
 end)

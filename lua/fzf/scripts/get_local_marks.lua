@@ -2,7 +2,6 @@
 local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 
 lib.run(function(ctx)
-  local delimiter = ctx.delimiter
   local bufnr = tonumber(ctx.config.bufnr)
   assert(bufnr ~= nil, "Missing config: bufnr")
 
@@ -25,7 +24,7 @@ lib.run(function(ctx)
   for _, mark_entry in ipairs(mark_list) do
     local name = mark_entry.mark:sub(2, 2)
     if is_lowercase(name) then
-      lib.write_entry({ name, tostring(mark_entry.pos[2]) }, delimiter)
+      lib.write_entry(ctx, { name = name, lnum = tostring(mark_entry.pos[2]) })
     end
   end
 end)

@@ -5,6 +5,6 @@ lib.run(function(ctx)
   --- @type string[]
   local names = ctx.request("nvim_call_function", "getcompletion", { "", "color" })
   for _, name in ipairs(names) do
-    lib.write_entry({ name }, ctx.delimiter)
+    lib.write_entry(ctx, { name = name })
   end
 end)

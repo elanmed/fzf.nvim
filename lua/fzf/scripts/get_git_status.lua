@@ -2,7 +2,6 @@
 local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 
 lib.run(function(ctx)
-  local delimiter = ctx.delimiter
   local result = vim
     .system({ "git", "status", "--short", "--untracked-files" }, { text = true })
     :wait()
@@ -20,7 +19,7 @@ lib.run(function(ctx)
 
   for _, line in ipairs(vim.split(result.stdout, "\n", { plain = true })) do
     if line ~= "" then
-      lib.write_entry({ line:sub(1, 2), rename_target(line:sub(4)) }, delimiter)
+      lib.write_entry(ctx, { status = line:sub(1, 2), path = rename_target(line:sub(4)) })
     end
   end
 end)
