@@ -4,10 +4,10 @@
 
 **Blocked by:** 08 (Picker core and test harness)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `colorschemes()` lists the colorschemes Neovim reports as available
-- [ ] the pick sets the colorscheme
-- [ ] the picker is exported, its README section and regenerated vimdoc
-- [ ] tests assert the listing and the colorscheme after the pick
-- [ ] `make test`, `make lint`, `make format` pass
+- [x] `colorschemes()` lists the colorschemes Neovim reports as available
+- [x] the pick sets the colorscheme
+- [x] the picker is exported, its README section and regenerated vimdoc
+- [x] tests assert the listing and the colorscheme after the pick
+- [x] `make test`, `make lint`, `make format` pass

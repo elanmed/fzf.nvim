@@ -785,6 +785,27 @@ M.keymaps = function(opts)
   })
 end
 
+--- @param opts? FzfPickerOpts
+M.colorschemes = function(opts)
+  bundled_picker(opts, {
+    script = "get_colorschemes",
+    make_sinks = function(delimiter)
+      return {
+        --- @param entry string
+        sink = function(entry)
+          local name = M.parse_entry(entry, delimiter)[1]
+          if name == nil or name == "" then
+            return
+          end
+          if not pcall(vim.cmd.colorscheme, name) then
+            notify(vim.log.levels.ERROR, "failed to apply colorscheme: %s", name)
+          end
+        end,
+      }
+    end,
+  })
+end
+
 --- @class FzfRgOpts : FzfPickerOpts
 --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
 --- @field query? string initial query

@@ -1769,6 +1769,58 @@ T["keymaps()"]["threads a per-call delimiter into the script and the fzf flag"] 
   expect_no_picker()
 end
 
+T["colorschemes()"] = new_set()
+
+T["colorschemes()"]["lists the colorschemes Neovim reports as available"] = function()
+  prefer_real_nvim()
+  run_picker "colorschemes"
+
+  expect_stdin_entries("desert", { "desert" })
+  expect_stdin_entries("habamax", { "habamax" })
+  expect_fzf_args { "--delimiter=|" }
+  expect_no_picker()
+end
+
+T["colorschemes()"]["applies the chosen colorscheme"] = function()
+  run_picker("colorschemes", {
+    source = { "blue", "desert" },
+    chosen = { "desert" },
+  })
+
+  test_helpers.expect_eventually(function()
+    return child.lua_get "vim.g.colors_name"
+  end, "desert")
+  expect_no_picker()
+end
+
+T["colorschemes()"]["applies the name in the first field of the chosen entry"] = function()
+  run_picker("colorschemes", {
+    source = { "desert|ignored" },
+    chosen = { "desert|ignored" },
+  })
+
+  test_helpers.expect_eventually(function()
+    return child.lua_get "vim.g.colors_name"
+  end, "desert")
+  expect_fzf_args { "--delimiter=|" }
+end
+
+T["colorschemes()"]["notifies when the chosen colorscheme fails to apply"] = function()
+  run_picker("colorschemes", {
+    source = { "not-a-colorscheme" },
+    chosen = { "not-a-colorscheme" },
+  })
+
+  test_helpers.expect_eventually(function()
+    return test_helpers.get_calls(child, "notifications")
+  end, {
+    {
+      name = "notify",
+      args = { "[fzf-nvim]: failed to apply colorscheme: not-a-colorscheme", vim.log.levels.ERROR },
+    },
+  })
+end
+
 T["rg()"] = new_set()
 
 T["rg()"]["lists ripgrep matches as path, line, column and text through the script"] = function()

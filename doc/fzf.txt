@@ -45,6 +45,8 @@ FEATURES                                                        *fzf-features*
   — the preview stays the caller's.
 - `keymaps()` — pick a mapping of the current mode (or `mode` when given)
   and leave its right-hand side on the command line; no default fzf flags.
+- `colorschemes()` — pick an installed colorscheme and apply it; no default
+  fzf flags.
 - `rg()` — search the project with ripgrep at full height, toggling ripgrep
   and fzf filtering on `ctrl-r`/`ctrl-f` with the query preserved; accepts
   preset `flags`, an initial `query`, `include`/`exclude` result patterns and
@@ -86,6 +88,8 @@ Referenceable through `script(name)`:
   the path of the help file holding it.
 - `get_keymaps` — list the mappings of the configured mode as
   `mode|lhs|description|rhs`, skipping Lua callback mappings.
+- `get_colorschemes` — list the colorscheme names Neovim reports as
+  available.
 - `get_rg_results` — run ripgrep with the `query` from the config, or from
   the argument the picker puts before it, and list matches as
   `path|line|column|text`, filtered by the configured `include`/`exclude`
@@ -153,6 +157,9 @@ API                                                                  *fzf-api*
     
     --- @param opts? FzfKeymapsOpts
     M.keymaps = function(opts)
+    
+    --- @param opts? FzfPickerOpts
+    M.colorschemes = function(opts)
     
     --- @class FzfRgOpts : FzfPickerOpts
     --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
