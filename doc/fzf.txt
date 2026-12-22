@@ -41,6 +41,8 @@ FEATURES                                                        *fzf-features*
 - `files()` — pick tracked files and untracked files git does not ignore;
   one pick edits the file, several fill the quickfix list; no default fzf
   flags — the preview and multi-select stay the caller's.
+- `help_tags()` — pick a help tag and open its entry; no default fzf flags
+  — the preview stays the caller's.
 - `rg()` — search the project with ripgrep at full height, toggling ripgrep
   and fzf filtering on `ctrl-r`/`ctrl-f` with the query preserved; accepts
   preset `flags`, an initial `query`, `include`/`exclude` result patterns and
@@ -78,6 +80,8 @@ Referenceable through `script(name)`:
   when untracked.
 - `get_files` — list tracked files and untracked files git does not ignore,
   one path per entry.
+- `get_help_tags` — list every help tag in the runtime as `tag|path`, with
+  the path of the help file holding it.
 - `get_rg_results` — run ripgrep with the `query` from the config, or from
   the argument the picker puts before it, and list matches as
   `path|line|column|text`, filtered by the configured `include`/`exclude`
@@ -136,6 +140,9 @@ API                                                                  *fzf-api*
     
     --- @param opts? FzfPickerOpts
     M.files = function(opts)
+    
+    --- @param opts? FzfPickerOpts
+    M.help_tags = function(opts)
     
     --- @class FzfRgOpts : FzfPickerOpts
     --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }

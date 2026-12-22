@@ -13,6 +13,7 @@ Run `fzf` over entries in a floating terminal and send the picks to a sink.
 - `buffer_lines()` — pick a line of the current buffer and move the cursor to it, or to the query's first fuzzy match when the caller passes `--print-query`.
 - `git_status()` — pick changed files from `git status`; one pick edits at the first changed hunk, several fill the quickfix list; no default fzf flags — `get_git_status` and `restore_git_file` are referenceable via `script()`.
 - `files()` — pick tracked files and untracked files git does not ignore; one pick edits the file, several fill the quickfix list; no default fzf flags — the preview and multi-select stay the caller's.
+- `help_tags()` — pick a help tag and open its entry; no default fzf flags — the preview stays the caller's.
 - `rg()` — search the project with ripgrep at full height, toggling ripgrep and fzf filtering on `ctrl-r`/`ctrl-f` with the query preserved; accepts preset `flags`, an initial `query`, `include`/`exclude` result patterns and a `bind_start` action; one pick jumps to the match's line and column, several fill the quickfix list; preview and multi-select stay the caller's.
 - `replay()` — reopen the last picker with its query restored; warns when there is nothing to replay.
 - `ui_select(items, opts, on_choice)` — give a `vim.ui.select` prompt to fzf: `format_item` output as the list, `prompt` as the header, the choice returned by index, abort calling back with nil.
@@ -33,6 +34,7 @@ Referenceable through `script(name)`:
 - `get_git_status` — list git status entries as `status|path`, with renames reduced to the new path.
 - `restore_git_file` — restore the tracked file in field 2, or remove it when untracked.
 - `get_files` — list tracked files and untracked files git does not ignore, one path per entry.
+- `get_help_tags` — list every help tag in the runtime as `tag|path`, with the path of the help file holding it.
 - `get_rg_results` — run ripgrep with the `query` from the config, or from the argument the picker puts before it, and list matches as `path|line|column|text`, filtered by the configured `include`/`exclude` regexes.
 
 ## API
@@ -86,6 +88,9 @@ M.git_status = function(opts)
 
 --- @param opts? FzfPickerOpts
 M.files = function(opts)
+
+--- @param opts? FzfPickerOpts
+M.help_tags = function(opts)
 
 --- @class FzfRgOpts : FzfPickerOpts
 --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }

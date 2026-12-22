@@ -1586,6 +1586,86 @@ T["files()"]["passes caller options through to fzf"] = function()
   test_helpers.expect_buffer(child, { name = workspace.tracked_file, cursor = { 1, 0 } })
 end
 
+--- @class HelpWorkspace
+--- @field dir string
+--- @field help_file string
+
+--- @return HelpWorkspace
+local function make_help_workspace()
+  local dir = vim.fn.tempname()
+  vim.fs.mkdir(vim.fs.joinpath(dir, "doc"), { parents = true })
+  MiniTest.finally(function()
+    vim.fs.rm(dir, { recursive = true, force = true })
+  end)
+
+  --- @type HelpWorkspace
+  local workspace = {
+    dir = dir,
+    help_file = vim.fs.joinpath(dir, "doc", "helper.txt"),
+  }
+  vim.fn.writefile({ "Help test entry", "", "Body of *test-tag* here." }, workspace.help_file)
+  vim.fn.writefile({ "test-tag\thelper.txt\t/*test-tag*" }, vim.fs.joinpath(dir, "doc", "tags"))
+  child.lua_func(
+    --- @param path string
+    function(path)
+      vim.opt.runtimepath:append(path)
+    end,
+    dir
+  )
+
+  return workspace
+end
+
+--- @param prefix string
+--- @param expected string[]
+local function expect_stdin_entries(prefix, expected)
+  test_helpers.expect_eventually(function()
+    local path = fake_file "stdin"
+    if vim.uv.fs_stat(path) == nil then
+      return {}
+    end
+    return vim.tbl_filter(
+      --- @param line string
+      function(line)
+        return vim.startswith(line, prefix)
+      end,
+      vim.fn.readfile(path)
+    )
+  end, expected)
+end
+
+T["help_tags()"] = new_set()
+
+T["help_tags()"]["lists help tags with the file holding them"] = function()
+  local workspace = make_help_workspace()
+  prefer_real_nvim()
+  run_picker "help_tags"
+
+  expect_stdin_entries("test-tag|", { "test-tag|" .. workspace.help_file })
+  expect_fzf_args { "--delimiter=|" }
+  expect_no_picker()
+end
+
+T["help_tags()"]["opens the chosen help entry at its tag"] = function()
+  local workspace = make_help_workspace()
+  run_picker("help_tags", {
+    source = { "test-tag|" .. workspace.help_file },
+    chosen = { "test-tag|" .. workspace.help_file },
+  })
+
+  test_helpers.expect_buffer(child, { name = workspace.help_file, cursor = { 3, 8 } })
+end
+
+T["help_tags()"]["threads a per-call delimiter into the script and the fzf flag"] = function()
+  local workspace = make_help_workspace()
+  prefer_real_nvim()
+  run_picker("help_tags", { opts = { delimiter = ";" } })
+
+  expect_stdin_entries("test-tag;", { "test-tag;" .. workspace.help_file })
+  expect_fzf_args { "--delimiter=;" }
+  expect_no_picker()
+end
+
 T["rg()"] = new_set()
 
 T["rg()"]["lists ripgrep matches as path, line, column and text through the script"] = function()

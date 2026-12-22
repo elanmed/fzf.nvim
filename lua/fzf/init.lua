@@ -724,6 +724,24 @@ M.files = function(opts)
   file_picker(opts, { script = "get_files", filename_index = 1 })
 end
 
+--- @param opts? FzfPickerOpts
+M.help_tags = function(opts)
+  bundled_picker(opts, {
+    script = "get_help_tags",
+    make_sinks = function(delimiter)
+      return {
+        sink = function(entry)
+          local tag = M.parse_entry(entry, delimiter)[1]
+          if tag == nil or tag == "" then
+            return
+          end
+          vim.cmd.help(tag)
+        end,
+      }
+    end,
+  })
+end
+
 --- @class FzfRgOpts : FzfPickerOpts
 --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
 --- @field query? string initial query
