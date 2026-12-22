@@ -37,10 +37,9 @@ A plugin, `fzf.nvim`, exposing those pickers as plain Lua functions anyone can c
 25. As a Neovim user, I want aborting a picker to do nothing at all, so that expected cancellation is silent
 26. As a Neovim user, I want a script failure to notify with the stderr excerpt, so that a broken script is diagnosable
 27. As a Neovim user, I want to pick files (`git ls-files` plus untracked), so that open-by-path is one picker away
-28. As a Neovim user, I want to pick help tags, keymaps, colorschemes, diagnostics, jumplist entries, changelist entries, oldfiles, search history and messages, so that the plugin covers the lookups I do daily
+28. As a Neovim user, I want to pick help tags, keymaps, colorschemes, diagnostics, oldfiles and search history, so that the plugin covers the lookups I do daily
 29. As the plugin's author, I want one test file per source file driving real behaviour, so that the port is safe to change
 30. As the plugin's author, I want each picker documented in the README and vimdoc, so that the API is discoverable
-31. As the plugin's author, I want the config to cut over to the plugin in one step at the end, so that there are never two fzf stacks live
 
 ## Implementation Decisions
 
@@ -55,7 +54,7 @@ A plugin, `fzf.nvim`, exposing those pickers as plain Lua functions anyone can c
 - **Actions are the user's**: no action model; the plugin ships `script(path, config)` and the user composes their own binds and reloads.
 - **`vim.ui.select`**: ported as-is — honours `prompt` and `format_item`, ignores `kind`, calls `on_choice(nil)` on abort.
 - **Docs**: per picker — a README section, vimdoc regenerated locally. No CI.
-- **Cutover**: the config keeps its current module until the port is complete, then one final change deletes it and rebinds to the plugin.
+- **Cutover**: out of scope here — the dotfiles config moves to the plugin in its own repository.
 - **Perf**: measured first — every picker opens in ~20 ms regardless of source, so fzf startup and the terminal paint dominate. v1 takes only the flag cleanup: bundled scripts spawn as plain `nvim -l <script> <servername> '<json>'`; no persistent worker.
 
 ## Testing Decisions
