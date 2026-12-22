@@ -456,14 +456,54 @@ end
 --- @field sink? fun(entry: string)
 --- @field sinklist? fun(entries: string[])
 
---- @class FzfBundledPickerSpec
+--- @class FzfJumpSinks : FzfFileFields
+--- @field type "jump"
+
+--- @class FzfCallbackSinks
+--- @field type "callback"
+--- @field sink? fun(entry: string, delimiter: string)
+--- @field sinklist? fun(entries: string[], delimiter: string)
+
+--- @class FzfPickerSpec
 --- @field script string
 --- @field config? table<string, any>
 --- @field options? string[] picker flags, passed to fzf before the caller's options
---- @field make_sinks fun(delimiter: string): FzfPickerSinks
+--- @field sinks FzfJumpSinks|FzfCallbackSinks
+
+--- @param sinks FzfJumpSinks|FzfCallbackSinks
+--- @param delimiter string
+--- @return FzfPickerSinks
+local picker_sinks = function(sinks, delimiter)
+  if sinks.type == "jump" then
+    return {
+      sinklist = file_sinklist {
+        delimiter = delimiter,
+        filename_index = sinks.filename_index,
+        lnum_index = sinks.lnum_index,
+        col_index = sinks.col_index,
+      },
+    }
+  end
+
+  local sink = nil
+  local entry_callback = sinks.sink
+  if entry_callback ~= nil then
+    sink = function(entry)
+      return entry_callback(entry, delimiter)
+    end
+  end
+  local sinklist = nil
+  local entries_callback = sinks.sinklist
+  if entries_callback ~= nil then
+    sinklist = function(entries)
+      return entries_callback(entries, delimiter)
+    end
+  end
+  return { sink = sink, sinklist = sinklist }
+end
 
 --- @param opts? FzfPickerOpts
---- @param spec FzfBundledPickerSpec
+--- @param spec FzfPickerSpec
 local bundled_picker = function(opts, spec)
   local picker_opts = vim.nonnil(opts, {})
   local delimiter = vim.nonnil(picker_opts.delimiter, DEFAULT_DELIMITER)
@@ -476,7 +516,7 @@ local bundled_picker = function(opts, spec)
     vim.list_extend({}, vim.nonnil(spec.options, {})),
     vim.nonnil(picker_opts.options, {})
   )
-  local sinks = spec.make_sinks(delimiter)
+  local sinks = picker_sinks(spec.sinks, delimiter)
   M.open {
     source = source,
     options = options,
@@ -485,31 +525,6 @@ local bundled_picker = function(opts, spec)
     sink = sinks.sink,
     sinklist = sinks.sinklist,
   }
-end
-
---- @class FzfFilePickerSpec : FzfFileFields
---- @field script string
---- @field config? table<string, any>
---- @field options? string[] picker flags, passed to fzf before the caller's options
-
---- @param opts? FzfPickerOpts
---- @param spec FzfFilePickerSpec
-local file_picker = function(opts, spec)
-  bundled_picker(opts, {
-    script = spec.script,
-    config = spec.config,
-    options = spec.options,
-    make_sinks = function(delimiter)
-      return {
-        sinklist = file_sinklist {
-          delimiter = delimiter,
-          filename_index = spec.filename_index,
-          lnum_index = spec.lnum_index,
-          col_index = spec.col_index,
-        },
-      }
-    end,
-  })
 end
 
 --- @param content string
@@ -553,28 +568,30 @@ end
 
 --- @param opts? FzfPickerOpts
 M.global_marks = function(opts)
-  file_picker(opts, { script = "global_marks", filename_index = 3, lnum_index = 2 })
+  bundled_picker(opts, {
+    script = "global_marks",
+    sinks = { type = "jump", filename_index = 3, lnum_index = 2 },
+  })
 end
 
 --- @param opts? FzfPickerOpts
 M.buffers = function(opts)
-  file_picker(opts, { script = "get_buffers", filename_index = 2 })
+  bundled_picker(opts, { script = "get_buffers", sinks = { type = "jump", filename_index = 2 } })
 end
 
 --- @param opts? FzfPickerOpts
 M.registers = function(opts)
   bundled_picker(opts, {
     script = "get_registers",
-    make_sinks = function(delimiter)
-      return {
-        sink = function(entry)
-          local reg = M.parse_entry(entry, delimiter)[1]
-          local value = vim.fn.getreg(reg)
-          vim.fn.setreg("", value)
-          vim.fn.setreg("+", value)
-        end,
-      }
-    end,
+    sinks = {
+      type = "callback",
+      sink = function(entry, delimiter)
+        local reg = M.parse_entry(entry, delimiter)[1]
+        local value = vim.fn.getreg(reg)
+        vim.fn.setreg("", value)
+        vim.fn.setreg("+", value)
+      end,
+    },
   })
 end
 
@@ -583,24 +600,21 @@ M.command_history = function(opts)
   bundled_picker(opts, {
     script = "get_command_history",
     config = { limit = HISTORY_LIMIT },
-    make_sinks = function()
-      return {
-        sink = function(entry)
-          vim.api.nvim_feedkeys(":" .. entry .. "\n", "n", false)
-        end,
-      }
-    end,
+    sinks = {
+      type = "callback",
+      sink = function(entry, delimiter)
+        vim.api.nvim_feedkeys(":" .. entry .. "\n", "n", false)
+      end,
+    },
   })
 end
 
 --- @param opts? FzfPickerOpts
 M.quickfix_list = function(opts)
   vim.cmd.cclose()
-  file_picker(opts, {
+  bundled_picker(opts, {
     script = "get_qf_list",
-    filename_index = 1,
-    lnum_index = 2,
-    col_index = 3,
+    sinks = { type = "jump", filename_index = 1, lnum_index = 2, col_index = 3 },
   })
 end
 
@@ -608,15 +622,14 @@ end
 M.quickfix_stack = function(opts)
   bundled_picker(opts, {
     script = "get_qf_stack",
-    make_sinks = function(delimiter)
-      return {
-        sink = function(entry)
-          local qf_id = M.parse_entry(entry, delimiter)[1]
-          vim.cmd.chistory(qf_id)
-          vim.cmd.copen()
-        end,
-      }
-    end,
+    sinks = {
+      type = "callback",
+      sink = function(entry, delimiter)
+        local qf_id = M.parse_entry(entry, delimiter)[1]
+        vim.cmd.chistory(qf_id)
+        vim.cmd.copen()
+      end,
+    },
   })
 end
 
@@ -626,31 +639,30 @@ M.buffer_lines = function(opts)
   bundled_picker(opts, {
     script = "get_lines",
     config = { bufnr = bufnr },
-    make_sinks = function(delimiter)
-      return {
-        sinklist = function(entries)
-          local fields = M.parse_entry(entries[#entries], delimiter)
-          local lnum_1i = #fields > 1 and tonumber(fields[1]) or nil
-          if lnum_1i == nil then
-            return
-          end
+    sinks = {
+      type = "callback",
+      sinklist = function(entries, delimiter)
+        local fields = M.parse_entry(entries[#entries], delimiter)
+        local lnum_1i = #fields > 1 and tonumber(fields[1]) or nil
+        if lnum_1i == nil then
+          return
+        end
 
-          local query = entries[1]
-          if #entries == 1 then
-            query = ""
-          end
+        local query = entries[1]
+        if #entries == 1 then
+          query = ""
+        end
 
-          local line =
-            vim.nonnil(vim.api.nvim_buf_get_lines(bufnr, lnum_1i - 1, lnum_1i, false)[1], "")
-          local col_0i = 0
-          local positions = vim.fn.matchfuzzypos({ line }, query)[2]
-          if query ~= "" and #positions > 0 then
-            col_0i = vim.str_byteindex(line, "utf-32", positions[1][1])
-          end
-          vim.api.nvim_win_set_cursor(0, { lnum_1i, col_0i })
-        end,
-      }
-    end,
+        local line =
+          vim.nonnil(vim.api.nvim_buf_get_lines(bufnr, lnum_1i - 1, lnum_1i, false)[1], "")
+        local col_0i = 0
+        local positions = vim.fn.matchfuzzypos({ line }, query)[2]
+        if query ~= "" and #positions > 0 then
+          col_0i = vim.str_byteindex(line, "utf-32", positions[1][1])
+        end
+        vim.api.nvim_win_set_cursor(0, { lnum_1i, col_0i })
+      end,
+    },
   })
 end
 
@@ -703,44 +715,42 @@ end
 M.git_status = function(opts)
   bundled_picker(opts, {
     script = "get_git_status",
-    make_sinks = function(delimiter)
-      local qf_sinklist = file_sinklist { delimiter = delimiter, filename_index = 2 }
-      return {
-        --- @async
-        --- @param entries string[]
-        sinklist = function(entries)
-          if #entries > 1 then
-            return qf_sinklist(entries)
-          end
+    sinks = {
+      type = "callback",
+      --- @async
+      --- @param entries string[]
+      --- @param delimiter string
+      sinklist = function(entries, delimiter)
+        if #entries > 1 then
+          return file_sinklist { delimiter = delimiter, filename_index = 2 }(entries)
+        end
 
-          local fields = M.parse_entry(entries[1], delimiter)
-          return edit_first_hunk(vim.nonnil(fields[2], entries[1]))
-        end,
-      }
-    end,
+        local fields = M.parse_entry(entries[1], delimiter)
+        return edit_first_hunk(vim.nonnil(fields[2], entries[1]))
+      end,
+    },
   })
 end
 
 --- @param opts? FzfPickerOpts
 M.files = function(opts)
-  file_picker(opts, { script = "get_files", filename_index = 1 })
+  bundled_picker(opts, { script = "get_files", sinks = { type = "jump", filename_index = 1 } })
 end
 
 --- @param opts? FzfPickerOpts
 M.help_tags = function(opts)
   bundled_picker(opts, {
     script = "get_help_tags",
-    make_sinks = function(delimiter)
-      return {
-        sink = function(entry)
-          local tag = M.parse_entry(entry, delimiter)[1]
-          if tag == nil or tag == "" then
-            return
-          end
-          vim.cmd.help(vim.fn.escape(tag, "\\%"))
-        end,
-      }
-    end,
+    sinks = {
+      type = "callback",
+      sink = function(entry, delimiter)
+        local tag = M.parse_entry(entry, delimiter)[1]
+        if tag == nil or tag == "" then
+          return
+        end
+        vim.cmd.help(vim.fn.escape(tag, "\\%"))
+      end,
+    },
   })
 end
 
@@ -766,24 +776,23 @@ M.keymaps = function(opts)
   bundled_picker(picker_opts, {
     script = "get_keymaps",
     config = { mode = keymap_mode(vim.nonnil(picker_opts.mode, vim.api.nvim_get_mode().mode)) },
-    make_sinks = function(delimiter)
-      return {
-        --- @param entry string
-        sink = function(entry)
-          local rhs = M.parse_entry(entry, delimiter)[4]
-          if rhs == nil then
-            return
-          end
-          if vim.startswith(rhs, ":") then
-            rhs = rhs:sub(2)
-          end
-          if vim.endswith(rhs, "<CR>") then
-            rhs = rhs:sub(1, #rhs - 4)
-          end
-          vim.api.nvim_feedkeys(":" .. rhs, "n", false)
-        end,
-      }
-    end,
+    sinks = {
+      type = "callback",
+      --- @param entry string
+      sink = function(entry, delimiter)
+        local rhs = M.parse_entry(entry, delimiter)[4]
+        if rhs == nil then
+          return
+        end
+        if vim.startswith(rhs, ":") then
+          rhs = rhs:sub(2)
+        end
+        if vim.endswith(rhs, "<CR>") then
+          rhs = rhs:sub(1, #rhs - 4)
+        end
+        vim.api.nvim_feedkeys(":" .. rhs, "n", false)
+      end,
+    },
   })
 end
 
@@ -791,37 +800,34 @@ end
 M.colorschemes = function(opts)
   bundled_picker(opts, {
     script = "get_colorschemes",
-    make_sinks = function(delimiter)
-      return {
-        --- @param entry string
-        sink = function(entry)
-          local name = M.parse_entry(entry, delimiter)[1]
-          if name == nil or name == "" then
-            return
-          end
-          if not pcall(vim.cmd.colorscheme, name) then
-            notify(vim.log.levels.ERROR, "failed to apply colorscheme: %s", name)
-          end
-        end,
-      }
-    end,
+    sinks = {
+      type = "callback",
+      --- @param entry string
+      sink = function(entry, delimiter)
+        local name = M.parse_entry(entry, delimiter)[1]
+        if name == nil or name == "" then
+          return
+        end
+        if not pcall(vim.cmd.colorscheme, name) then
+          notify(vim.log.levels.ERROR, "failed to apply colorscheme: %s", name)
+        end
+      end,
+    },
   })
 end
 
 --- @param opts? FzfPickerOpts
 M.diagnostics = function(opts)
-  file_picker(opts, {
+  bundled_picker(opts, {
     script = "get_diagnostics",
     config = { bufnr = vim.api.nvim_get_current_buf() },
-    filename_index = 1,
-    lnum_index = 2,
-    col_index = 3,
+    sinks = { type = "jump", filename_index = 1, lnum_index = 2, col_index = 3 },
   })
 end
 
 --- @param opts? FzfPickerOpts
 M.oldfiles = function(opts)
-  file_picker(opts, { script = "get_oldfiles", filename_index = 1 })
+  bundled_picker(opts, { script = "get_oldfiles", sinks = { type = "jump", filename_index = 1 } })
 end
 
 --- @param opts? FzfPickerOpts
@@ -829,14 +835,13 @@ M.search_history = function(opts)
   bundled_picker(opts, {
     script = "get_search_history",
     config = { limit = HISTORY_LIMIT },
-    make_sinks = function()
-      return {
-        --- @param entry string
-        sink = function(entry)
-          vim.api.nvim_feedkeys("/" .. entry, "n", false)
-        end,
-      }
-    end,
+    sinks = {
+      type = "callback",
+      --- @param entry string
+      sink = function(entry, delimiter)
+        vim.api.nvim_feedkeys("/" .. entry, "n", false)
+      end,
+    },
   })
 end
 
@@ -850,46 +855,45 @@ M.local_marks = function(opts)
   bundled_picker(opts, {
     script = "get_local_marks",
     config = { bufnr = bufnr },
-    make_sinks = function(delimiter)
-      return {
-        --- @param entries string[]
-        sinklist = function(entries)
-          local picks = vim.tbl_map(
-            --- @param entry string
-            --- @return FzfLocalMarkPick
-            function(entry)
-              local fields = M.parse_entry(entry, delimiter)
-              return {
-                name = vim.nonnil(fields[1], ""),
-                lnum_1i = field_position(fields, 2),
-              }
-            end,
-            entries
-          )
-          local filename = vim.api.nvim_buf_get_name(bufnr)
-          if filename == "" then
-            return
-          end
+    sinks = {
+      type = "callback",
+      --- @param entries string[]
+      sinklist = function(entries, delimiter)
+        local picks = vim.tbl_map(
+          --- @param entry string
+          --- @return FzfLocalMarkPick
+          function(entry)
+            local fields = M.parse_entry(entry, delimiter)
+            return {
+              name = vim.nonnil(fields[1], ""),
+              lnum_1i = field_position(fields, 2),
+            }
+          end,
+          entries
+        )
+        local filename = vim.api.nvim_buf_get_name(bufnr)
+        if filename == "" then
+          return
+        end
 
-          if #picks == 1 then
-            if vim.api.nvim_get_current_buf() ~= bufnr then
-              vim.cmd.edit(vim.fn.fnameescape(filename))
-            end
-            vim.api.nvim_win_set_cursor(0, { picks[1].lnum_1i, 0 })
-            return
+        if #picks == 1 then
+          if vim.api.nvim_get_current_buf() ~= bufnr then
+            vim.cmd.edit(vim.fn.fnameescape(filename))
           end
+          vim.api.nvim_win_set_cursor(0, { picks[1].lnum_1i, 0 })
+          return
+        end
 
-          vim.fn.setqflist(vim.tbl_map(
-            --- @param pick FzfLocalMarkPick
-            function(pick)
-              return { filename = filename, lnum = pick.lnum_1i, col = 1, text = pick.name }
-            end,
-            picks
-          ))
-          vim.cmd.copen()
-        end,
-      }
-    end,
+        vim.fn.setqflist(vim.tbl_map(
+          --- @param pick FzfLocalMarkPick
+          function(pick)
+            return { filename = filename, lnum = pick.lnum_1i, col = 1, text = pick.name }
+          end,
+          picks
+        ))
+        vim.cmd.copen()
+      end,
+    },
   })
 end
 

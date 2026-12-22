@@ -51,7 +51,7 @@ config.
 **Wins**: locality: protocol bugs fixed once · scripts shrink to their
 behaviour · cleanup cannot be forgotten · one interface for new scripts.
 
-## 3. Collapse the picker construction tower — Strong
+## 3. Collapse the picker construction tower — Strong — done
 
 **Files**: `lua/fzf/init.lua:463-511` (`bundled_picker`, `file_picker`), the 15
 `make_sinks` closures
