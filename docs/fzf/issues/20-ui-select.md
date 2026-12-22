@@ -4,11 +4,11 @@
 
 **Blocked by:** 08 (Picker core and test harness)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `ui_select` lists items formatted with `opts.format_item` (defaulting to the item), with `opts.prompt` as the header
-- [ ] the choice resolves to the selected item and its index; abort calls the callback with nil
-- [ ] `kind` is ignored
-- [ ] the function is exported, has its README section and regenerated vimdoc
-- [ ] tests assert the listed items, the header and both choice and abort paths
-- [ ] `make test`, `make lint`, `make format` pass
+- [x] `ui_select` lists items formatted with `opts.format_item` (defaulting to the item), with `opts.prompt` as the header
+- [x] the choice resolves to the selected item and its index; abort calls the callback with nil
+- [x] `kind` is ignored
+- [x] the function is exported, has its README section and regenerated vimdoc
+- [x] tests assert the listed items, the header and both choice and abort paths
+- [x] `make test`, `make lint`, `make format` pass

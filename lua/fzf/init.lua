@@ -196,6 +196,8 @@ end
 --- @field height? number fraction of the editor height, 0 to 1
 --- @field sink? fun(entry: string)
 --- @field sinklist? fun(entries: string[])
+--- @field on_abort? fun() called when the picker closes with nothing chosen or cannot open
+--- @field replayable? boolean skip replay() recording when false, defaults to true
 
 --- @class FzfPickerOpts
 --- @field options? string[]
@@ -223,6 +225,9 @@ end
 --- @return boolean
 local open_async = function(opts)
   if not warn_if_missing "fzf" then
+    if opts.on_abort ~= nil then
+      opts.on_abort()
+    end
     return false
   end
 
@@ -245,7 +250,9 @@ local open_async = function(opts)
     { "fzf", ("--delimiter=%s"):format(vim.fn.shellescape(delimiter)), query_bind(query_file) },
     vim.nonnil(opts.options, {})
   )
-  replay_state = { opts = vim.tbl_extend("force", {}, opts), query_file = query_file }
+  if opts.replayable ~= false then
+    replay_state = { opts = vim.tbl_extend("force", {}, opts), query_file = query_file }
+  end
   local bare_cmd = table.concat(options, " ")
 
   local sink_temp = vim.fn.tempname()
@@ -306,6 +313,9 @@ local open_async = function(opts)
         return
       end
       if chosen == nil or #chosen == 0 then
+        if opts.on_abort ~= nil then
+          opts.on_abort()
+        end
         return
       end
 
@@ -498,6 +508,45 @@ local file_picker = function(opts, spec)
       }
     end,
   })
+end
+
+--- @param content string
+--- @return string content with the delimiter and newlines collapsed to the placeholder
+local sanitize = function(content)
+  local collapsed = table.concat(vim.split(content, "\n", { plain = true }), "¬")
+  return table.concat(vim.split(collapsed, DEFAULT_DELIMITER, { plain = true }), "¬")
+end
+
+--- @generic T
+--- @param items T[]
+--- @param opts? vim.ui.select.Opts
+--- @param on_choice fun(item: T?, idx: integer?)
+M.ui_select = function(items, opts, on_choice)
+  local select_opts = vim.nonnil(opts, {})
+  local format_item = vim.nonnil(select_opts.format_item, tostring)
+  local entries = {}
+  for index, item in ipairs(items) do
+    table.insert(entries, ("%d|%s"):format(index, sanitize(format_item(item))))
+  end
+  M.open {
+    source = entries,
+    options = {
+      "--with-nth='{2}'",
+      "--header=" .. vim.fn.shellescape(vim.nonnil(select_opts.prompt, "")),
+    },
+    replayable = false,
+    sink = function(entry)
+      local index = tonumber(M.parse_entry(entry)[1])
+      if index == nil then
+        on_choice(nil, nil)
+        return
+      end
+      on_choice(items[index], index)
+    end,
+    on_abort = function()
+      on_choice(nil, nil)
+    end,
+  }
 end
 
 --- @param opts? FzfPickerOpts

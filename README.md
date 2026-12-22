@@ -14,6 +14,7 @@ Run `fzf` over entries in a floating terminal and send the picks to a sink.
 - `git_status()` — pick changed files from `git status`; one pick edits at the first changed hunk, several fill the quickfix list; no default fzf flags — `get_git_status` and `restore_git_file` are referenceable via `script()`.
 - `rg()` — search the project with ripgrep at full height, toggling ripgrep and fzf filtering on `ctrl-r`/`ctrl-f` with the query preserved; accepts preset `flags`, an initial `query`, `include`/`exclude` result patterns and a `bind_start` action; one pick jumps to the match's line and column, several fill the quickfix list; preview and multi-select stay the caller's.
 - `replay()` — reopen the last picker with its query restored; warns when there is nothing to replay.
+- `ui_select(items, opts, on_choice)` — give a `vim.ui.select` prompt to fzf: `format_item` output as the list, `prompt` as the header, the choice returned by index, abort calling back with nil.
 
 ## Scripts
 
@@ -46,6 +47,8 @@ Referenceable through `script(name)`:
 --- @field height? number fraction of the editor height, 0 to 1
 --- @field sink? fun(entry: string)
 --- @field sinklist? fun(entries: string[])
+--- @field on_abort? fun() called when the picker closes with nothing chosen or cannot open
+--- @field replayable? boolean skip replay() recording when false, defaults to true
 
 --- @class FzfPickerOpts
 --- @field options? string[]
@@ -88,6 +91,12 @@ M.git_status = function(opts)
 
 --- @param opts? FzfRgOpts
 M.rg = function(opts)
+
+--- @generic T
+--- @param items T[]
+--- @param opts? vim.ui.select.Opts
+--- @param on_choice fun(item: T?, idx: integer?)
+M.ui_select = function(items, opts, on_choice)
 
 M.replay = function()
 

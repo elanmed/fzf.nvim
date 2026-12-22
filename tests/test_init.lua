@@ -1762,4 +1762,94 @@ T["replay()"]["warns and opens no window when there is nothing to replay"] = fun
   expect_no_picker()
 end
 
+--- @class UiSelectRun
+--- @field items string[]
+--- @field prompt? string
+--- @field uppercase? boolean
+--- @field chosen? string[]
+
+--- @class UiSelectChoice
+--- @field item string
+--- @field index integer?
+
+--- @param run UiSelectRun
+local function run_ui_select(run)
+  picker_invoked = true
+  if run.chosen ~= nil then
+    vim.fn.writefile(run.chosen, fake_file "emit")
+  end
+  release_fzf()
+  child.lua_func(function(config)
+    _G.choices = {}
+    --- @param item string
+    --- @param index integer?
+    local record = function(item, index)
+      table.insert(_G.choices, { item = item == nil and "nil" or tostring(item), index = index })
+    end
+    if config.prompt == nil and not config.uppercase then
+      require("fzf").ui_select(config.items, nil, record)
+      return
+    end
+    --- @type vim.ui.select.Opts
+    local opts = { prompt = config.prompt, kind = "ignored" }
+    if config.uppercase then
+      --- @param item string
+      opts.format_item = function(item)
+        return vim.fn.toupper(item)
+      end
+    end
+    require("fzf").ui_select(config.items, opts, record)
+  end, { items = run.items, prompt = run.prompt, uppercase = run.uppercase })
+end
+
+--- @return UiSelectChoice[]
+local function choices()
+  return child.lua_get "_G.choices"
+end
+
+T["ui_select()"] = new_set()
+
+T["ui_select()"]["lists formatted items with the prompt as the header"] = function()
+  run_ui_select {
+    items = { "alpha", "beta" },
+    prompt = "Pick one",
+    uppercase = true,
+  }
+
+  expect_fzf_stdin { "1|ALPHA", "2|BETA" }
+  expect_fzf_args { "--delimiter=|", "--with-nth={2}", "--header=Pick one" }
+end
+
+T["ui_select()"]["defaults to the item itself and an empty header"] = function()
+  run_ui_select { items = { "alpha", "beta" } }
+
+  expect_fzf_stdin { "1|alpha", "2|beta" }
+  expect_fzf_args { "--delimiter=|", "--with-nth={2}", "--header=" }
+end
+
+T["ui_select()"]["collapses newlines and the delimiter in formatted items"] = function()
+  run_ui_select { items = { "a|b", "c\nd" } }
+
+  expect_fzf_stdin { "1|a¬b", "2|c¬d" }
+end
+
+T["ui_select()"]["returns the chosen item and its index"] = function()
+  run_ui_select {
+    items = { "alpha", "beta" },
+    chosen = { "2|beta" },
+  }
+
+  test_helpers.expect_eventually(function()
+    return choices()
+  end, { { item = "beta", index = 2 } })
+end
+
+T["ui_select()"]["calls back with nil on abort"] = function()
+  run_ui_select { items = { "alpha", "beta" } }
+
+  test_helpers.expect_eventually(function()
+    return choices()
+  end, { { item = "nil" } })
+end
+
 return T
