@@ -254,9 +254,33 @@ local function expect_fzf_stdin(expected)
   expect_fake_file("stdin", expected)
 end
 
+local replay_bind_prefix = "--bind=change:transform(printf %s {q} > "
+
+--- @return string[] every argv item fzf received
+local function raw_fzf_args()
+  if vim.uv.fs_stat(fake_file "args") == nil then
+    return {}
+  end
+  return vim.fn.readfile(fake_file "args")
+end
+
+--- @param args string[]
+--- @return string[] args without the replay bind, whose query file is a per-session tempname
+local function without_replay_bind(args)
+  return vim.tbl_filter(
+    --- @param arg string
+    function(arg)
+      return not vim.startswith(arg, replay_bind_prefix)
+    end,
+    args
+  )
+end
+
 --- @param expected string[]
 local function expect_fzf_args(expected)
-  expect_fake_file("args", expected)
+  test_helpers.expect_eventually(function()
+    return without_replay_bind(raw_fzf_args())
+  end, expected)
 end
 
 local function expect_no_picker()
@@ -1349,15 +1373,12 @@ T["git_status()"]["restore_git_file script restores a tracked file and removes a
   equality(vim.uv.fs_stat(workspace.untracked_file), nil)
 end
 
---- @return string[]
+--- @return string[] fzf args without the per-session replay bind
 local function wait_for_fzf_args()
   test_helpers.expect_eventually(function()
-    if vim.uv.fs_stat(fake_file "args") == nil then
-      return false
-    end
-    return #vim.fn.readfile(fake_file "args") > 0
+    return #raw_fzf_args() > 0
   end, true)
-  return vim.fn.readfile(fake_file "args")
+  return without_replay_bind(raw_fzf_args())
 end
 
 --- @param args string[]
@@ -1633,6 +1654,110 @@ T["rg()"]["warns and opens no window when rg is missing"] = function()
     return test_helpers.get_calls(child, "notifications")
   end, {
     { name = "notify", args = { "[fzf-nvim]: rg binary not found", vim.log.levels.WARN } },
+  })
+  expect_no_picker()
+end
+
+--- @param query string
+local function record_query(query)
+  local bind = fzf_bind(raw_fzf_args(), "change:")
+  assert(bind ~= nil, "no query recording bind in fzf args")
+  local command = table.concat(
+    vim.split(action_command(vim.nonnil(bind, ""), "transform("), "{q}", { plain = true }),
+    vim.fn.shellescape(query)
+  )
+  local result = vim.system({ "sh", "-c", command }, { text = true }):wait()
+  equality(result.code, 0)
+end
+
+T["replay()"] = new_set()
+
+T["replay()"]["reopens the last picker with the previous query"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  run_picker "global_marks"
+  wait_for_fzf_args()
+  record_query "needle"
+
+  run_picker "replay"
+
+  expect_fzf_args { "--delimiter=|", "--query=needle" }
+end
+
+T["replay()"]["replaces a preset query with the recorded one"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  run_picker("global_marks", { opts = { options = { "--query=preset" } } })
+  wait_for_fzf_args()
+  record_query "typed"
+
+  run_picker "replay"
+
+  expect_fzf_args { "--delimiter=|", "--query=typed" }
+end
+
+T["replay()"]["keeps a preset query when nothing was typed"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  run_picker("global_marks", { opts = { options = { "--query=preset" } } })
+  wait_for_fzf_args()
+
+  run_picker "replay"
+
+  expect_fzf_args { "--delimiter=|", "--query=preset" }
+end
+
+T["replay()"]["reopens with an empty query when the last query was cleared"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  run_picker("global_marks", { opts = { options = { "--query=preset" } } })
+  wait_for_fzf_args()
+  record_query ""
+
+  run_picker "replay"
+
+  expect_fzf_args { "--delimiter=|", "--query=" }
+end
+
+T["replay()"]["keeps the height of the original"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  run_picker("global_marks", { opts = { height = 0.2 } })
+  wait_for_fzf_args()
+  vim.fn.delete(fake_file "release")
+  picker_invoked = true
+  child.lua_func(function()
+    require("fzf").replay()
+  end)
+
+  test_helpers.expect_eventually(function()
+    local config = child.lua_func(float_window_config)
+    return config and config.height
+  end, 9)
+end
+
+T["replay()"]["keeps the sink of the original"] = function()
+  local workspace = make_workspace()
+  set_child_mark(workspace.a_file, "A", 2)
+  prefer_real_nvim()
+  run_picker "global_marks"
+  wait_for_fzf_args()
+
+  run_picker("replay", { chosen = { "A|2|a.txt" } })
+
+  test_helpers.expect_buffer(child, { name = workspace.a_file, cursor = { 2, 0 } })
+end
+
+T["replay()"]["warns and opens no window when there is nothing to replay"] = function()
+  run_picker "replay"
+
+  test_helpers.expect_eventually(function()
+    return test_helpers.get_calls(child, "notifications")
+  end, {
+    {
+      name = "notify",
+      args = { "[fzf-nvim]: no previous picker to replay", vim.log.levels.WARN },
+    },
   })
   expect_no_picker()
 end

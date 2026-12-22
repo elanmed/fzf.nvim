@@ -204,6 +204,20 @@ end
 
 local augroup = vim.api.nvim_create_augroup("fzf-nvim", { clear = true })
 
+--- @class FzfReplayState
+--- @field opts FzfOpenOpts
+--- @field query_file string
+
+--- @type FzfReplayState?
+local replay_state = nil
+
+--- @param query_file string
+--- @return string fzf bind that writes every query change to the query file
+local query_bind = function(query_file)
+  local command = ("change:transform(printf %%s {q} > %s)"):format(vim.fn.shellescape(query_file))
+  return "--bind=" .. vim.fn.shellescape(command)
+end
+
 --- @async
 --- @param opts FzfOpenOpts
 --- @return boolean
@@ -226,10 +240,12 @@ local open_async = function(opts)
     return false
   end
 
+  local query_file = vim.fn.tempname()
   local options = vim.list_extend(
-    { "fzf", ("--delimiter=%s"):format(vim.fn.shellescape(delimiter)) },
+    { "fzf", ("--delimiter=%s"):format(vim.fn.shellescape(delimiter)), query_bind(query_file) },
     vim.nonnil(opts.options, {})
   )
+  replay_state = { opts = vim.tbl_extend("force", {}, opts), query_file = query_file }
   local bare_cmd = table.concat(options, " ")
 
   local sink_temp = vim.fn.tempname()
@@ -308,6 +324,39 @@ end
 M.open = function(opts)
   local function run()
     return open_async(opts)
+  end
+  vim.async.run(run):raise_on_error()
+end
+
+--- @async
+local replay_async = function()
+  local state = replay_state
+  if state == nil then
+    notify(vim.log.levels.WARN, "no previous picker to replay")
+    return
+  end
+
+  local read_err, lines = vim.async.await(read_lines(state.query_file))
+  ensure_main_loop()
+
+  local options = vim.list_extend({}, state.opts.options)
+  if read_err == nil then
+    local query = ""
+    if lines ~= nil then
+      query = vim.nonnil(lines[1], "")
+    end
+    --- @param option string
+    options = vim.tbl_filter(function(option)
+      return not vim.startswith(option, "--query=")
+    end, options)
+    vim.list_extend(options, { "--query=" .. vim.fn.shellescape(query) })
+  end
+  M.open(vim.tbl_extend("force", state.opts, { options = options }))
+end
+
+M.replay = function()
+  local function run()
+    return replay_async()
   end
   vim.async.run(run):raise_on_error()
 end

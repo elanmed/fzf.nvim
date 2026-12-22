@@ -43,6 +43,8 @@ FEATURES                                                        *fzf-features*
   preset `flags`, an initial `query`, `include`/`exclude` result patterns and
   a `bind_start` action; one pick jumps to the match's line and column,
   several fill the quickfix list; preview and multi-select stay the caller's.
+- `replay()` — reopen the last picker with its query restored; warns when
+  there is nothing to replay.
 
 ------------------------------------------------------------------------------
 SCRIPTS                                                          *fzf-scripts*
@@ -131,6 +133,8 @@ API                                                                  *fzf-api*
     
     --- @param opts? FzfRgOpts
     M.rg = function(opts)
+    
+    M.replay = function()
     
     --- @param path string path to a script, or a bundled script name
     --- @param config? table<string, any>

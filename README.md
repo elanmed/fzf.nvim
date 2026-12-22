@@ -13,6 +13,7 @@ Run `fzf` over entries in a floating terminal and send the picks to a sink.
 - `buffer_lines()` — pick a line of the current buffer and move the cursor to it, or to the query's first fuzzy match when the caller passes `--print-query`.
 - `git_status()` — pick changed files from `git status`; one pick edits at the first changed hunk, several fill the quickfix list; no default fzf flags — `get_git_status` and `restore_git_file` are referenceable via `script()`.
 - `rg()` — search the project with ripgrep at full height, toggling ripgrep and fzf filtering on `ctrl-r`/`ctrl-f` with the query preserved; accepts preset `flags`, an initial `query`, `include`/`exclude` result patterns and a `bind_start` action; one pick jumps to the match's line and column, several fill the quickfix list; preview and multi-select stay the caller's.
+- `replay()` — reopen the last picker with its query restored; warns when there is nothing to replay.
 
 ## Scripts
 
@@ -87,6 +88,8 @@ M.git_status = function(opts)
 
 --- @param opts? FzfRgOpts
 M.rg = function(opts)
+
+M.replay = function()
 
 --- @param path string path to a script, or a bundled script name
 --- @param config? table<string, any>
