@@ -489,6 +489,7 @@ end
 
 --- @class FzfFilePickerSpec : FzfFileFields
 --- @field script string
+--- @field config? table<string, any>
 --- @field options? string[] picker flags, passed to fzf before the caller's options
 
 --- @param opts? FzfPickerOpts
@@ -496,6 +497,7 @@ end
 local file_picker = function(opts, spec)
   bundled_picker(opts, {
     script = spec.script,
+    config = spec.config,
     options = spec.options,
     make_sinks = function(delimiter)
       return {
@@ -808,19 +810,12 @@ end
 
 --- @param opts? FzfPickerOpts
 M.diagnostics = function(opts)
-  bundled_picker(opts, {
+  file_picker(opts, {
     script = "get_diagnostics",
     config = { bufnr = vim.api.nvim_get_current_buf() },
-    make_sinks = function(delimiter)
-      return {
-        sinklist = file_sinklist {
-          delimiter = delimiter,
-          filename_index = 1,
-          lnum_index = 2,
-          col_index = 3,
-        },
-      }
-    end,
+    filename_index = 1,
+    lnum_index = 2,
+    col_index = 3,
   })
 end
 

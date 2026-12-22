@@ -1821,61 +1821,38 @@ T["colorschemes()"]["notifies when the chosen colorscheme fails to apply"] = fun
   })
 end
 
---- @class DiagnosticsWorkspace
---- @field dir string
---- @field file string
-
---- @return DiagnosticsWorkspace
-local function make_diagnostics_workspace()
-  local dir = vim.fn.tempname()
-  vim.fs.mkdir(dir, { parents = true })
-  MiniTest.finally(function()
-    vim.fs.rm(dir, { recursive = true, force = true })
-  end)
-
-  --- @type DiagnosticsWorkspace
-  local workspace = { dir = dir, file = vim.fs.joinpath(dir, "a.txt") }
-  vim.fn.writefile({ "one", "two", "three" }, workspace.file)
-  child.lua_func(
-    --- @param path string
-    function(path)
-      vim.cmd.cd(path)
-    end,
-    dir
-  )
-  return workspace
-end
+--- @class SeedDiagnostic
+--- @field lnum integer
+--- @field col integer
+--- @field severity integer
+--- @field message string
 
 --- @param file string
-local function seed_diagnostics(file)
+--- @param diagnostics SeedDiagnostic[]
+local function seed_diagnostics(file, diagnostics)
   child.lua_func(
     --- @param path string
-    function(path)
+    --- @param items SeedDiagnostic[]
+    function(path, items)
       vim.cmd.edit(vim.fn.fnameescape(path))
-      vim.diagnostic.set(vim.api.nvim_create_namespace "fzf-nvim-test", 0, {
-        {
-          lnum = 1,
-          col = 4,
-          severity = vim.diagnostic.severity.WARN,
-          message = "second line warn",
-        },
-        {
-          lnum = 2,
-          col = 0,
-          severity = vim.diagnostic.severity.ERROR,
-          message = "third line error",
-        },
-      })
+      vim.diagnostic.set(vim.api.nvim_create_namespace "fzf-nvim-test", 0, items)
     end,
-    file
+    file,
+    diagnostics
   )
 end
+
+--- @type SeedDiagnostic[]
+local sample_diagnostics = {
+  { lnum = 1, col = 4, severity = vim.diagnostic.severity.WARN, message = "second line warn" },
+  { lnum = 2, col = 0, severity = vim.diagnostic.severity.ERROR, message = "third line error" },
+}
 
 T["diagnostics()"] = new_set()
 
 T["diagnostics()"]["lists the current buffer's diagnostics"] = function()
-  local workspace = make_diagnostics_workspace()
-  seed_diagnostics(workspace.file)
+  local workspace = make_workspace()
+  seed_diagnostics(workspace.a_file, sample_diagnostics)
   prefer_real_nvim()
   run_picker "diagnostics"
 
@@ -1887,20 +1864,49 @@ T["diagnostics()"]["lists the current buffer's diagnostics"] = function()
   expect_no_picker()
 end
 
+T["diagnostics()"]["lists only the current buffer's diagnostics"] = function()
+  local workspace = make_workspace()
+  seed_diagnostics(workspace.b_file, {
+    { lnum = 0, col = 0, severity = vim.diagnostic.severity.ERROR, message = "b error" },
+  })
+  seed_diagnostics(workspace.a_file, {
+    { lnum = 0, col = 0, severity = vim.diagnostic.severity.ERROR, message = "a error" },
+  })
+  prefer_real_nvim()
+  run_picker "diagnostics"
+
+  expect_fzf_stdin { "a.txt|1|1|ERROR|a error" }
+  expect_no_picker()
+end
+
+T["diagnostics()"]["lists nothing when the buffer has no diagnostics"] = function()
+  local workspace = make_workspace()
+  child.lua_func(
+    --- @param path string
+    function(path)
+      vim.cmd.edit(vim.fn.fnameescape(path))
+    end,
+    workspace.a_file
+  )
+  prefer_real_nvim()
+  run_picker "diagnostics"
+
+  expect_fzf_stdin {}
+  expect_no_picker()
+end
+
 T["diagnostics()"]["jumps to the picked diagnostic"] = function()
-  local workspace = make_diagnostics_workspace()
-  seed_diagnostics(workspace.file)
+  local workspace = make_workspace()
   run_picker("diagnostics", {
     source = { "a.txt|2|5|WARN|second line warn", "a.txt|3|1|ERROR|third line error" },
     chosen = { "a.txt|3|1|ERROR|third line error" },
   })
 
-  test_helpers.expect_buffer(child, { name = workspace.file, cursor = { 3, 0 } })
+  test_helpers.expect_buffer(child, { name = workspace.a_file, cursor = { 3, 0 } })
 end
 
 T["diagnostics()"]["opens several picks in the quickfix list"] = function()
-  local workspace = make_diagnostics_workspace()
-  seed_diagnostics(workspace.file)
+  make_workspace()
   run_picker("diagnostics", {
     source = { "a.txt|2|5|WARN|second line warn", "a.txt|3|1|ERROR|third line error" },
     chosen = { "a.txt|2|5|WARN|second line warn", "a.txt|3|1|ERROR|third line error" },
@@ -1916,8 +1922,8 @@ T["diagnostics()"]["opens several picks in the quickfix list"] = function()
 end
 
 T["diagnostics()"]["threads a per-call delimiter into the script and the fzf flag"] = function()
-  local workspace = make_diagnostics_workspace()
-  seed_diagnostics(workspace.file)
+  local workspace = make_workspace()
+  seed_diagnostics(workspace.a_file, sample_diagnostics)
   prefer_real_nvim()
   run_picker("diagnostics", { opts = { delimiter = ";" } })
 
@@ -1932,7 +1938,6 @@ end
 --- @class OldfilesWorkspace
 --- @field dir string
 --- @field inside_file string
---- @field second_file string
 --- @field outside_file string
 
 --- @return OldfilesWorkspace
@@ -1950,11 +1955,10 @@ local function make_oldfiles_workspace()
   local workspace = {
     dir = dir,
     inside_file = vim.fs.joinpath(dir, "a.txt"),
-    second_file = vim.fs.joinpath(dir, "c.txt"),
     outside_file = vim.fs.joinpath(outside, "b.txt"),
   }
   vim.fn.writefile({ "inside" }, workspace.inside_file)
-  vim.fn.writefile({ "second" }, workspace.second_file)
+  vim.fn.writefile({ "second" }, vim.fs.joinpath(dir, "c.txt"))
   vim.fn.writefile({ "outside" }, workspace.outside_file)
   child.lua_func(
     --- @param path string
@@ -1966,18 +1970,17 @@ local function make_oldfiles_workspace()
   return workspace
 end
 
---- @param files string[]
-local function set_child_oldfiles(files)
-  child.lua_func(function(paths)
-    vim.v.oldfiles = paths
-  end, files)
-end
-
 T["oldfiles()"] = new_set()
 
 T["oldfiles()"]["lists recent files relative to the working directory where possible"] = function()
   local workspace = make_oldfiles_workspace()
-  set_child_oldfiles { workspace.inside_file, workspace.outside_file }
+  child.lua_func(
+    --- @param paths string[]
+    function(paths)
+      vim.v.oldfiles = paths
+    end,
+    { workspace.inside_file, workspace.outside_file }
+  )
   prefer_real_nvim()
   run_picker "oldfiles"
 
@@ -2010,6 +2013,23 @@ T["oldfiles()"]["opens several picks in the quickfix list"] = function()
     },
     quickfix_open = true,
   })
+end
+
+T["oldfiles()"]["threads a per-call delimiter into the script and the fzf flag"] = function()
+  local workspace = make_oldfiles_workspace()
+  child.lua_func(
+    --- @param paths string[]
+    function(paths)
+      vim.v.oldfiles = paths
+    end,
+    { workspace.inside_file, workspace.outside_file }
+  )
+  prefer_real_nvim()
+  run_picker("oldfiles", { opts = { delimiter = ";" } })
+
+  expect_fzf_stdin { "a.txt", workspace.outside_file }
+  expect_fzf_args { "--delimiter=;" }
+  expect_no_picker()
 end
 
 T["rg()"] = new_set()

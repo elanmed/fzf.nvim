@@ -12,3 +12,7 @@
 - [x] the picker and `get_diagnostics` are exported, listed in the README, and in regenerated vimdoc
 - [x] tests seed diagnostics and assert the listing and both sinks
 - [x] `make test`, `make lint`, `make format` pass
+
+## Comments
+
+- Resolved under the settled "no default fzf flags" decision: the preview is the caller's, so the original preview and missing-`bat` criterion is dropped.
