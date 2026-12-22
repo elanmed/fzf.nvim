@@ -38,6 +38,9 @@ FEATURES                                                        *fzf-features*
   the first changed hunk, several fill the quickfix list; no default fzf flags
   — `get_git_status` and `restore_git_file` are referenceable via
   `script()`.
+- `files()` — pick tracked files and untracked files git does not ignore;
+  one pick edits the file, several fill the quickfix list; no default fzf
+  flags — the preview and multi-select stay the caller's.
 - `rg()` — search the project with ripgrep at full height, toggling ripgrep
   and fzf filtering on `ctrl-r`/`ctrl-f` with the query preserved; accepts
   preset `flags`, an initial `query`, `include`/`exclude` result patterns and
@@ -73,6 +76,8 @@ Referenceable through `script(name)`:
   reduced to the new path.
 - `restore_git_file` — restore the tracked file in field 2, or remove it
   when untracked.
+- `get_files` — list tracked files and untracked files git does not ignore,
+  one path per entry.
 - `get_rg_results` — run ripgrep with the `query` from the config, or from
   the argument the picker puts before it, and list matches as
   `path|line|column|text`, filtered by the configured `include`/`exclude`
@@ -128,6 +133,9 @@ API                                                                  *fzf-api*
     
     --- @param opts? FzfPickerOpts
     M.git_status = function(opts)
+    
+    --- @param opts? FzfPickerOpts
+    M.files = function(opts)
     
     --- @class FzfRgOpts : FzfPickerOpts
     --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }

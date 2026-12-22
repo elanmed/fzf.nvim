@@ -1244,14 +1244,27 @@ local function git_in(dir, args)
   assert(result.code == 0, result.stderr)
 end
 
---- @return GitWorkspace
-local function make_git_workspace()
+--- @return string
+local function make_git_dir()
   local dir = vim.fn.tempname()
   vim.fs.mkdir(dir, { parents = true })
   MiniTest.finally(function()
     vim.fs.rm(dir, { recursive = true, force = true })
   end)
+  git_in(dir, { "init" })
+  child.lua_func(
+    --- @param path string
+    function(path)
+      vim.cmd.cd(path)
+    end,
+    dir
+  )
+  return dir
+end
 
+--- @return GitWorkspace
+local function make_git_workspace()
+  local dir = make_git_dir()
   --- @type GitWorkspace
   local workspace = {
     dir = dir,
@@ -1259,15 +1272,35 @@ local function make_git_workspace()
     untracked_file = vim.fs.joinpath(dir, "new.txt"),
   }
   vim.fn.writefile({ "one", "two", "three" }, workspace.modified_file)
-  git_in(dir, { "init" })
   git_in(dir, { "add", "a.txt" })
   git_in(dir, { "commit", "-m", "init" })
   vim.fn.writefile({ "one", "two changed", "three" }, workspace.modified_file)
   vim.fn.writefile({ "untracked" }, workspace.untracked_file)
-  child.lua_func(function(path)
-    vim.cmd.cd(path)
-  end, dir)
+  return workspace
+end
 
+--- @class FilesWorkspace
+--- @field dir string
+--- @field tracked_file string
+--- @field untracked_file string
+--- @field ignored_file string
+
+--- @return FilesWorkspace
+local function make_files_workspace()
+  local dir = make_git_dir()
+  --- @type FilesWorkspace
+  local workspace = {
+    dir = dir,
+    tracked_file = vim.fs.joinpath(dir, "a.txt"),
+    untracked_file = vim.fs.joinpath(dir, "new.txt"),
+    ignored_file = vim.fs.joinpath(dir, "ignored.log"),
+  }
+  vim.fn.writefile({ "tracked" }, workspace.tracked_file)
+  vim.fn.writefile({ "ignored.log" }, vim.fs.joinpath(dir, ".gitignore"))
+  git_in(dir, { "add", "a.txt", ".gitignore" })
+  git_in(dir, { "commit", "-m", "init" })
+  vim.fn.writefile({ "untracked" }, workspace.untracked_file)
+  vim.fn.writefile({ "ignored" }, workspace.ignored_file)
   return workspace
 end
 
@@ -1482,6 +1515,75 @@ local function rg_args(args, delimiter, query, extra, bind_start)
     table.insert(expected, "--query=" .. query)
   end
   return vim.list_extend(expected, vim.nonnil(extra, {}))
+end
+
+T["files()"] = new_set()
+
+T["files()"]["lists tracked and untracked files, skipping ignored ones"] = function()
+  make_files_workspace()
+  prefer_real_nvim()
+  run_picker "files"
+
+  expect_fzf_stdin { ".gitignore", "a.txt", "new.txt" }
+  expect_fzf_args { "--delimiter=|" }
+  expect_no_picker()
+end
+
+T["files()"]["edits the picked file"] = function()
+  local workspace = make_files_workspace()
+  run_picker("files", {
+    source = { ".gitignore", "a.txt", "new.txt" },
+    chosen = { "a.txt" },
+  })
+
+  test_helpers.expect_buffer(child, { name = workspace.tracked_file, cursor = { 1, 0 } })
+end
+
+T["files()"]["opens several picks in the quickfix list"] = function()
+  make_files_workspace()
+  run_picker("files", {
+    source = { ".gitignore", "a.txt", "new.txt" },
+    chosen = { "a.txt", "new.txt" },
+  })
+
+  test_helpers.expect_quickfix(child, {
+    items = {
+      { filename = "a.txt", lnum = 1, col = 1 },
+      { filename = "new.txt", lnum = 1, col = 1 },
+    },
+    quickfix_open = true,
+  })
+end
+
+T["files()"]["threads a per-call delimiter into the fzf flag"] = function()
+  make_files_workspace()
+  prefer_real_nvim()
+  run_picker("files", { opts = { delimiter = ";" } })
+
+  expect_fzf_stdin { ".gitignore", "a.txt", "new.txt" }
+  expect_fzf_args { "--delimiter=;" }
+  expect_no_picker()
+end
+
+T["files()"]["passes caller options through to fzf"] = function()
+  local workspace = make_files_workspace()
+  run_picker("files", {
+    source = { ".gitignore", "a.txt", "new.txt" },
+    chosen = { "a.txt" },
+    opts = {
+      options = {
+        "--multi",
+        "--preview='bat {1}'",
+      },
+    },
+  })
+
+  expect_fzf_args {
+    "--delimiter=|",
+    "--multi",
+    "--preview=bat {1}",
+  }
+  test_helpers.expect_buffer(child, { name = workspace.tracked_file, cursor = { 1, 0 } })
 end
 
 T["rg()"] = new_set()

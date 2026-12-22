@@ -719,6 +719,11 @@ M.git_status = function(opts)
   })
 end
 
+--- @param opts? FzfPickerOpts
+M.files = function(opts)
+  file_picker(opts, { script = "get_files", filename_index = 1 })
+end
+
 --- @class FzfRgOpts : FzfPickerOpts
 --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
 --- @field query? string initial query
