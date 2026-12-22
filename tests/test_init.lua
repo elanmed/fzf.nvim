@@ -1821,6 +1821,114 @@ T["colorschemes()"]["notifies when the chosen colorscheme fails to apply"] = fun
   })
 end
 
+--- @class DiagnosticsWorkspace
+--- @field dir string
+--- @field file string
+
+--- @return DiagnosticsWorkspace
+local function make_diagnostics_workspace()
+  local dir = vim.fn.tempname()
+  vim.fs.mkdir(dir, { parents = true })
+  MiniTest.finally(function()
+    vim.fs.rm(dir, { recursive = true, force = true })
+  end)
+
+  --- @type DiagnosticsWorkspace
+  local workspace = { dir = dir, file = vim.fs.joinpath(dir, "a.txt") }
+  vim.fn.writefile({ "one", "two", "three" }, workspace.file)
+  child.lua_func(
+    --- @param path string
+    function(path)
+      vim.cmd.cd(path)
+    end,
+    dir
+  )
+  return workspace
+end
+
+--- @param file string
+local function seed_diagnostics(file)
+  child.lua_func(
+    --- @param path string
+    function(path)
+      vim.cmd.edit(vim.fn.fnameescape(path))
+      vim.diagnostic.set(vim.api.nvim_create_namespace "fzf-nvim-test", 0, {
+        {
+          lnum = 1,
+          col = 4,
+          severity = vim.diagnostic.severity.WARN,
+          message = "second line warn",
+        },
+        {
+          lnum = 2,
+          col = 0,
+          severity = vim.diagnostic.severity.ERROR,
+          message = "third line error",
+        },
+      })
+    end,
+    file
+  )
+end
+
+T["diagnostics()"] = new_set()
+
+T["diagnostics()"]["lists the current buffer's diagnostics"] = function()
+  local workspace = make_diagnostics_workspace()
+  seed_diagnostics(workspace.file)
+  prefer_real_nvim()
+  run_picker "diagnostics"
+
+  expect_fzf_stdin {
+    "a.txt|2|5|WARN|second line warn",
+    "a.txt|3|1|ERROR|third line error",
+  }
+  expect_fzf_args { "--delimiter=|" }
+  expect_no_picker()
+end
+
+T["diagnostics()"]["jumps to the picked diagnostic"] = function()
+  local workspace = make_diagnostics_workspace()
+  seed_diagnostics(workspace.file)
+  run_picker("diagnostics", {
+    source = { "a.txt|2|5|WARN|second line warn", "a.txt|3|1|ERROR|third line error" },
+    chosen = { "a.txt|3|1|ERROR|third line error" },
+  })
+
+  test_helpers.expect_buffer(child, { name = workspace.file, cursor = { 3, 0 } })
+end
+
+T["diagnostics()"]["opens several picks in the quickfix list"] = function()
+  local workspace = make_diagnostics_workspace()
+  seed_diagnostics(workspace.file)
+  run_picker("diagnostics", {
+    source = { "a.txt|2|5|WARN|second line warn", "a.txt|3|1|ERROR|third line error" },
+    chosen = { "a.txt|2|5|WARN|second line warn", "a.txt|3|1|ERROR|third line error" },
+  })
+
+  test_helpers.expect_quickfix(child, {
+    items = {
+      { filename = "a.txt", lnum = 2, col = 5 },
+      { filename = "a.txt", lnum = 3, col = 1 },
+    },
+    quickfix_open = true,
+  })
+end
+
+T["diagnostics()"]["threads a per-call delimiter into the script and the fzf flag"] = function()
+  local workspace = make_diagnostics_workspace()
+  seed_diagnostics(workspace.file)
+  prefer_real_nvim()
+  run_picker("diagnostics", { opts = { delimiter = ";" } })
+
+  expect_fzf_stdin {
+    "a.txt;2;5;WARN;second line warn",
+    "a.txt;3;1;ERROR;third line error",
+  }
+  expect_fzf_args { "--delimiter=;" }
+  expect_no_picker()
+end
+
 T["rg()"] = new_set()
 
 T["rg()"]["lists ripgrep matches as path, line, column and text through the script"] = function()

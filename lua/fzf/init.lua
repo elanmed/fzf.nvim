@@ -806,6 +806,24 @@ M.colorschemes = function(opts)
   })
 end
 
+--- @param opts? FzfPickerOpts
+M.diagnostics = function(opts)
+  bundled_picker(opts, {
+    script = "get_diagnostics",
+    config = { bufnr = vim.api.nvim_get_current_buf() },
+    make_sinks = function(delimiter)
+      return {
+        sinklist = file_sinklist {
+          delimiter = delimiter,
+          filename_index = 1,
+          lnum_index = 2,
+          col_index = 3,
+        },
+      }
+    end,
+  })
+end
+
 --- @class FzfRgOpts : FzfPickerOpts
 --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
 --- @field query? string initial query

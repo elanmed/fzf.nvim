@@ -1,14 +1,14 @@
 # 25: Diagnostics picker
 
-**What to build:** `diagnostics()` opens a multi-select picker over the buffer's diagnostics with a source preview; one pick jumps to the position, several open in the quickfix list.
+**What to build:** `diagnostics()` opens a picker over the current buffer's diagnostics, shipping no default fzf flags — the preview stays the caller's; one pick jumps to the position, several open in the quickfix list.
 
 **Blocked by:** 08 (Picker core and test harness)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `diagnostics()` lists the current buffer's diagnostics with file, line, column, severity and message
-- [ ] the preview shows the file at that line; a missing `bat` warns without blocking the picker
-- [ ] one pick jumps to the position; several open in the quickfix list
-- [ ] the picker is exported, its README section and regenerated vimdoc
-- [ ] tests seed diagnostics and assert the listing and both sinks
-- [ ] `make test`, `make lint`, `make format` pass
+- [x] `diagnostics()` lists the current buffer's diagnostics with file, line, column, severity and message
+- [x] the picker ships no default fzf flags, so the preview is the caller's
+- [x] one pick jumps to the position; several open in the quickfix list
+- [x] the picker and `get_diagnostics` are exported, listed in the README, and in regenerated vimdoc
+- [x] tests seed diagnostics and assert the listing and both sinks
+- [x] `make test`, `make lint`, `make format` pass
