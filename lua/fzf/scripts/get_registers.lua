@@ -1,17 +1,12 @@
 --- @type FzfScriptLib
 local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 
-local servername = arg[1]
-local config = lib.config()
-local delimiter = config.delimiter
-
-local chan = lib.connect(servername)
-for i = 9, 1, -1 do
-  --- @type string | nil
-  local reg = vim.rpcrequest(chan, "nvim_call_function", "getreg", { tostring(i) })
-  if reg ~= nil then
-    lib.write_entry({ tostring(i), reg }, delimiter)
+lib.run(function(ctx)
+  for i = 9, 1, -1 do
+    --- @type string | nil
+    local reg = ctx.request("nvim_call_function", "getreg", { tostring(i) })
+    if reg ~= nil then
+      lib.write_entry({ tostring(i), reg }, ctx.delimiter)
+    end
   end
-end
-vim.fn.chanclose(chan)
-pcall(vim.fn.serverstop, vim.v.servername)
+end)

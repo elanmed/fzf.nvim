@@ -34,7 +34,7 @@ its interface.
 adapters · field names replace index triples · tests cross the codec's
 interface.
 
-## 2. Let scripts be bodies, not boot sequences — Strong
+## 2. Let scripts be bodies, not boot sequences — Strong — done
 
 **Files**: `lua/fzf/scripts/lib.lua`, `get_buffers.lua`, `get_qf_list.lua`,
 `get_qf_stack.lua`, `get_rg_results.lua`, `delete_mark.lua`,

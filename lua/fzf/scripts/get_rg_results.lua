@@ -1,49 +1,49 @@
 --- @type FzfScriptLib
 local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 
-local config = lib.config()
-local delimiter = config.delimiter
-local query = vim.nonnil(config.query, "")
-if #arg > 2 then
-  query = vim.nonnil(arg[2], query)
-end
+lib.run(function(ctx)
+  local delimiter = ctx.delimiter
+  local config = ctx.config
+  local query = vim.nonnil(ctx.positional, vim.nonnil(config.query, ""))
 
---- @param patterns string[]?
---- @return vim.regex?
-local compile = function(patterns)
-  if patterns == nil or #patterns == 0 then
-    return nil
+  --- @param patterns string[]?
+  --- @return vim.regex?
+  local compile = function(patterns)
+    if patterns == nil or #patterns == 0 then
+      return nil
+    end
+    return vim.regex(table.concat(patterns, [[\|]]))
   end
-  return vim.regex(table.concat(patterns, [[\|]]))
-end
 
---- @param regex vim.regex?
---- @param entry string
---- @return boolean
-local matches = function(regex, entry)
-  if regex == nil then
-    return false
+  --- @param regex vim.regex?
+  --- @param entry string
+  --- @return boolean
+  local matches = function(regex, entry)
+    if regex == nil then
+      return false
+    end
+    return regex:match_str(entry) ~= nil
   end
-  return regex:match_str(entry) ~= nil
-end
 
-local include = compile(config.include)
-local exclude = compile(config.exclude)
+  local include = compile(config.include)
+  local exclude = compile(config.exclude)
 
-local args = {
-  "rg",
-  "--field-match-separator",
-  delimiter,
-  "--column",
-  "--null",
-  "--color=never",
-}
-vim.list_extend(args, vim.nonnil(config.flags, {}))
-vim.list_extend(args, { "--", query })
-local result = vim.system(args, { text = true }):wait()
-if result.code >= 2 then
-  io.stderr:write(vim.nonnil(result.stderr, ""))
-else
+  local args = {
+    "rg",
+    "--field-match-separator",
+    delimiter,
+    "--column",
+    "--null",
+    "--color=never",
+  }
+  vim.list_extend(args, vim.nonnil(config.flags, {}))
+  vim.list_extend(args, { "--", query })
+  local result = vim.system(args, { text = true }):wait()
+  if result.code >= 2 then
+    io.stderr:write(vim.nonnil(result.stderr, ""))
+    return
+  end
+
   local entries = {}
   for _, line in ipairs(vim.split(result.stdout, "\n", { plain = true, trimempty = true })) do
     local parts = vim.split(line, "\0", { plain = true })
@@ -62,6 +62,4 @@ else
   for _, entry in ipairs(entries) do
     io.write(entry .. "\n")
   end
-end
-
-pcall(vim.fn.serverstop, vim.v.servername)
+end)

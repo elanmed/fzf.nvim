@@ -1,6 +1,13 @@
+--- @class FzfScriptContext
+--- @field config table<string, any> JSON config passed in the last argument
+--- @field delimiter string entry delimiter from the config, defaulting to "|"
+--- @field positional? string first argument after the servername, e.g. an rg query
+--- @field request fun(method: string, ...: any): any RPC to the parent, connecting on first use
+
 --- @class FzfScriptLib
 --- @field connect fun(servername: string): integer
 --- @field config fun(): table<string, any>
+--- @field run fun(body: fun(ctx: FzfScriptContext))
 --- @field sanitize fun(content: string, delimiter: string): string
 --- @field entry fun(fields: string[], delimiter: string): string
 --- @field write_entry fun(fields: string[], delimiter: string)
@@ -29,6 +36,40 @@ M.config = function()
   end
   decoded.delimiter = vim.nonnil(decoded.delimiter, M.default_delimiter)
   return decoded --[[@as table<string, any>]]
+end
+
+--- @param body fun(ctx: FzfScriptContext)
+M.run = function(body)
+  local chan = nil
+  --- @param method string
+  --- @param ... any
+  --- @return any
+  local request = function(method, ...)
+    if chan == nil then
+      chan = M.connect(arg[1])
+    end
+    return vim.rpcrequest(chan, method, ...)
+  end
+
+  local config = M.config()
+  --- @type FzfScriptContext
+  local ctx = {
+    config = config,
+    delimiter = config.delimiter,
+    request = request,
+  }
+  if #arg > 2 then
+    ctx.positional = arg[2]
+  end
+
+  local ok, err = pcall(body, ctx)
+  if chan ~= nil then
+    vim.fn.chanclose(chan)
+  end
+  pcall(vim.fn.serverstop, vim.v.servername)
+  if not ok then
+    error(err, 0)
+  end
 end
 
 --- @param content string
