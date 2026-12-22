@@ -62,8 +62,7 @@ fzf.global_marks {
 }
 ```
 
-`fzf.script "delete_mark"` resolves the bundled script to `nvim -l <path> <servername> '<json>'` with the script's own default config
-(`{ mark = "{1}" }`) filled in, so the bind deletes the mark in field 1.
+`fzf.script "delete_mark"` resolves the bundled script to `nvim -l <path> <servername> '<json>'` with the script's own default config (`{ mark = "{1}" }`) filled in, so the bind deletes the mark in field 1.
 
 ## API
 
