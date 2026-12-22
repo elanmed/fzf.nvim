@@ -742,6 +742,49 @@ M.help_tags = function(opts)
   })
 end
 
+--- @param mode string
+--- @return string mode accepted by nvim_get_keymap
+local keymap_mode = function(mode)
+  local first = mode:sub(1, 1)
+  if vim.tbl_contains({ "n", "v", "x", "s", "o", "i", "l", "c", "t" }, first) then
+    return first
+  end
+  if first == "V" or mode:byte(1) == 22 then
+    return "v"
+  end
+  return "n"
+end
+
+--- @class FzfKeymapsOpts : FzfPickerOpts
+--- @field mode? string vim mode whose mappings are listed, e.g. "n" or "i", defaults to the current mode
+
+--- @param opts? FzfKeymapsOpts
+M.keymaps = function(opts)
+  local picker_opts = vim.nonnil(opts, {})
+  bundled_picker(picker_opts, {
+    script = "get_keymaps",
+    config = { mode = keymap_mode(vim.nonnil(picker_opts.mode, vim.api.nvim_get_mode().mode)) },
+    make_sinks = function(delimiter)
+      return {
+        --- @param entry string
+        sink = function(entry)
+          local rhs = M.parse_entry(entry, delimiter)[4]
+          if rhs == nil then
+            return
+          end
+          if vim.startswith(rhs, ":") then
+            rhs = rhs:sub(2)
+          end
+          if vim.endswith(rhs, "<CR>") then
+            rhs = rhs:sub(1, #rhs - 4)
+          end
+          vim.api.nvim_feedkeys(":" .. rhs, "n", false)
+        end,
+      }
+    end,
+  })
+end
+
 --- @class FzfRgOpts : FzfPickerOpts
 --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
 --- @field query? string initial query

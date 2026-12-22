@@ -203,10 +203,18 @@ end
 --- @param mark string
 --- @param lnum integer
 local function set_child_mark(path, mark, lnum)
-  child.lua_func(function(file, mark_name, line)
-    vim.cmd.edit(vim.fn.fnameescape(file))
-    vim.api.nvim_buf_set_mark(0, mark_name, line, 0, {})
-  end, path, mark, lnum)
+  child.lua_func(
+    --- @param file string
+    --- @param mark_name string
+    --- @param line integer
+    function(file, mark_name, line)
+      vim.cmd.edit(vim.fn.fnameescape(file))
+      vim.api.nvim_buf_set_mark(0, mark_name, line, 0, {})
+    end,
+    path,
+    mark,
+    lnum
+  )
 end
 
 local function prefer_real_nvim()
@@ -1667,6 +1675,96 @@ T["help_tags()"]["threads a per-call delimiter into the script and the fzf flag"
   run_picker("help_tags", { opts = { delimiter = ";" } })
 
   expect_stdin_entries("test-tag;", { "test-tag;" .. workspace.help_file })
+  expect_fzf_args { "--delimiter=;" }
+  expect_no_picker()
+end
+
+--- @param lhs string
+--- @param rhs string
+--- @param desc string
+local function set_child_keymap(lhs, rhs, desc)
+  child.lua_func(
+    --- @param left string
+    --- @param right string
+    --- @param description string
+    function(left, right, description)
+      vim.keymap.set("n", left, right, { desc = description })
+    end,
+    lhs,
+    rhs,
+    desc
+  )
+end
+
+T["keymaps()"] = new_set()
+
+T["keymaps()"]["lists mappings with mode, lhs, description and rhs"] = function()
+  set_child_keymap("gx", ":echo 1<CR>", "demo mapping")
+  child.lua_func(function()
+    vim.keymap.set("n", "gy", ":echo 2<CR>")
+    vim.cmd "map gz :echo 3<CR>"
+  end)
+  prefer_real_nvim()
+  run_picker "keymaps"
+
+  expect_stdin_entries("n|gx|", { "n|gx|demo mapping|:echo 1<CR>" })
+  expect_stdin_entries("n|gy|", { "n|gy||:echo 2<CR>" })
+  expect_stdin_entries("n|gz|", { "n|gz||:echo 3<CR>" })
+  expect_fzf_args { "--delimiter=|" }
+  expect_no_picker()
+end
+
+T["keymaps()"]["skips mappings defined by a Lua callback"] = function()
+  set_child_keymap("gx", ":echo 1<CR>", "demo mapping")
+  child.lua_func(function()
+    vim.keymap.set("n", "gc", function() end, { desc = "callback mapping" })
+  end)
+  prefer_real_nvim()
+  run_picker "keymaps"
+
+  expect_stdin_entries("n|gx|", { "n|gx|demo mapping|:echo 1<CR>" })
+  expect_stdin_entries("n|gc|", {})
+end
+
+T["keymaps()"]["puts the chosen mapping's command on the command line"] = function()
+  run_picker("keymaps", {
+    source = { "n|gx|demo mapping|:echo 1<CR>" },
+    chosen = { "n|gx|demo mapping|:echo 1<CR>" },
+  })
+
+  test_helpers.expect_eventually(function()
+    return child.lua_get "vim.fn.getcmdline()"
+  end, "echo 1")
+end
+
+T["keymaps()"]["lists mappings of the requested mode"] = function()
+  child.lua_func(function()
+    vim.keymap.set("i", "jk", "<Esc>", { desc = "leave insert mode" })
+  end)
+  prefer_real_nvim()
+  run_picker("keymaps", { opts = { mode = "i" } })
+
+  expect_stdin_entries("i|jk|", { "i|jk|leave insert mode|<Esc>" })
+  expect_no_picker()
+end
+
+T["keymaps()"]["lists visual mappings when asked for visual mode"] = function()
+  child.lua_func(function()
+    vim.keymap.set("v", "gs", ":echo 9<CR>", { desc = "visual map" })
+  end)
+  prefer_real_nvim()
+  run_picker("keymaps", { opts = { mode = "V" } })
+
+  expect_stdin_entries("v|gs|", { "v|gs|visual map|:echo 9<CR>" })
+  expect_no_picker()
+end
+
+T["keymaps()"]["threads a per-call delimiter into the script and the fzf flag"] = function()
+  set_child_keymap("gx", ":echo 1<CR>", "demo mapping")
+  prefer_real_nvim()
+  run_picker("keymaps", { opts = { delimiter = ";" } })
+
+  expect_stdin_entries("n;gx;", { "n;gx;demo mapping;:echo 1<CR>" })
   expect_fzf_args { "--delimiter=;" }
   expect_no_picker()
 end

@@ -43,6 +43,8 @@ FEATURES                                                        *fzf-features*
   flags — the preview and multi-select stay the caller's.
 - `help_tags()` — pick a help tag and open its entry; no default fzf flags
   — the preview stays the caller's.
+- `keymaps()` — pick a mapping of the current mode (or `mode` when given)
+  and leave its right-hand side on the command line; no default fzf flags.
 - `rg()` — search the project with ripgrep at full height, toggling ripgrep
   and fzf filtering on `ctrl-r`/`ctrl-f` with the query preserved; accepts
   preset `flags`, an initial `query`, `include`/`exclude` result patterns and
@@ -82,6 +84,8 @@ Referenceable through `script(name)`:
   one path per entry.
 - `get_help_tags` — list every help tag in the runtime as `tag|path`, with
   the path of the help file holding it.
+- `get_keymaps` — list the mappings of the configured mode as
+  `mode|lhs|description|rhs`, skipping Lua callback mappings.
 - `get_rg_results` — run ripgrep with the `query` from the config, or from
   the argument the picker puts before it, and list matches as
   `path|line|column|text`, filtered by the configured `include`/`exclude`
@@ -143,6 +147,12 @@ API                                                                  *fzf-api*
     
     --- @param opts? FzfPickerOpts
     M.help_tags = function(opts)
+    
+    --- @class FzfKeymapsOpts : FzfPickerOpts
+    --- @field mode? string vim mode whose mappings are listed, defaults to the current mode
+    
+    --- @param opts? FzfKeymapsOpts
+    M.keymaps = function(opts)
     
     --- @class FzfRgOpts : FzfPickerOpts
     --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
