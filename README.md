@@ -150,6 +150,10 @@ M.local_marks = function(opts)
 --- @param opts? FzfRgOpts
 M.rg = function(opts)
 
+--- @param opts? FzfPickerOpts picker options applied to every select
+--- @return fun(items: any[], select_opts?: vim.ui.select.Opts, on_choice: fun(item: any, idx: integer?))
+M.ui_select_with = function(opts)
+
 --- @generic T
 --- @param items T[]
 --- @param opts? vim.ui.select.Opts

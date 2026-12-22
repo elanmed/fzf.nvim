@@ -2510,6 +2510,7 @@ end
 --- @field items string[]
 --- @field prompt? string
 --- @field uppercase? boolean
+--- @field picker? table<string, any>
 --- @field chosen? string[]
 
 --- @class UiSelectChoice
@@ -2530,8 +2531,12 @@ local function run_ui_select(run)
     local record = function(item, index)
       table.insert(_G.choices, { item = item == nil and "nil" or tostring(item), index = index })
     end
+    local select = require("fzf").ui_select
+    if config.picker ~= nil then
+      select = require("fzf").ui_select_with(config.picker)
+    end
     if config.prompt == nil and not config.uppercase then
-      require("fzf").ui_select(config.items, nil, record)
+      select(config.items, nil, record)
       return
     end
     --- @type vim.ui.select.Opts
@@ -2542,8 +2547,8 @@ local function run_ui_select(run)
         return vim.fn.toupper(item)
       end
     end
-    require("fzf").ui_select(config.items, opts, record)
-  end, { items = run.items, prompt = run.prompt, uppercase = run.uppercase })
+    select(config.items, opts, record)
+  end, { items = run.items, prompt = run.prompt, uppercase = run.uppercase, picker = run.picker })
 end
 
 --- @return UiSelectChoice[]
@@ -2575,6 +2580,38 @@ T["ui_select()"]["collapses newlines and the delimiter in formatted items"] = fu
   run_ui_select { items = { "a|b", "c\nd" } }
 
   expect_fzf_stdin { "1|a¬b", "2|c¬d" }
+end
+
+T["ui_select_with()"] = new_set()
+
+T["ui_select_with()"]["passes picker options through to fzf"] = function()
+  run_ui_select {
+    items = { "alpha", "beta" },
+    picker = { options = { "--cycle", "--prompt='pick> '" } },
+  }
+
+  expect_fzf_stdin { "1|alpha", "2|beta" }
+  expect_fzf_args {
+    "--delimiter=|",
+    "--with-nth={2}",
+    "--header=",
+    "--cycle",
+    "--prompt=pick> ",
+  }
+end
+
+T["ui_select_with()"]["uses the picker height"] = function()
+  picker_invoked = true
+  release_fzf()
+  child.lua_func(function()
+    local select = require("fzf").ui_select_with { height = 0.25 }
+    select({ "alpha", "beta" }, nil, function() end)
+  end)
+
+  test_helpers.expect_eventually(function()
+    local config = child.lua_func(float_window_config)
+    return config and config.height
+  end, 12)
 end
 
 T["ui_select()"]["returns the chosen item and its index"] = function()

@@ -577,36 +577,50 @@ local bundled_picker = function(opts, spec)
   }
 end
 
+--- @param opts? FzfPickerOpts picker options applied to every select
+--- @return fun(items: any[], select_opts?: vim.ui.select.Opts, on_choice: fun(item: any, idx: integer?))
+M.ui_select_with = function(opts)
+  local picker_opts = vim.nonnil(opts, {})
+  local delimiter = vim.nonnil(picker_opts.delimiter, codec.delimiter)
+  return function(items, select_opts, on_choice)
+    local resolved = vim.nonnil(select_opts, {})
+    local format_item = vim.nonnil(resolved.format_item, tostring)
+    local entries = {}
+    for index, item in ipairs(items) do
+      table.insert(entries, codec.entry({ tostring(index), format_item(item) }, delimiter))
+    end
+    M.open {
+      source = entries,
+      options = vim.list_extend({
+        "--with-nth='{2}'",
+        "--header=" .. vim.fn.shellescape(vim.nonnil(resolved.prompt, "")),
+      }, vim.nonnil(picker_opts.options, {})),
+      delimiter = delimiter,
+      height = picker_opts.height,
+      replayable = false,
+      sink = function(entry)
+        local index = tonumber(codec.fields(entry, delimiter)[1])
+        if index == nil then
+          on_choice(nil, nil)
+          return
+        end
+        on_choice(items[index], index)
+      end,
+      on_abort = function()
+        on_choice(nil, nil)
+      end,
+    }
+  end
+end
+
+local select_items = M.ui_select_with()
+
 --- @generic T
 --- @param items T[]
 --- @param opts? vim.ui.select.Opts
 --- @param on_choice fun(item: T?, idx: integer?)
 M.ui_select = function(items, opts, on_choice)
-  local select_opts = vim.nonnil(opts, {})
-  local format_item = vim.nonnil(select_opts.format_item, tostring)
-  local entries = {}
-  for index, item in ipairs(items) do
-    table.insert(entries, codec.entry { tostring(index), format_item(item) })
-  end
-  M.open {
-    source = entries,
-    options = {
-      "--with-nth='{2}'",
-      "--header=" .. vim.fn.shellescape(vim.nonnil(select_opts.prompt, "")),
-    },
-    replayable = false,
-    sink = function(entry)
-      local index = tonumber(codec.fields(entry)[1])
-      if index == nil then
-        on_choice(nil, nil)
-        return
-      end
-      on_choice(items[index], index)
-    end,
-    on_abort = function()
-      on_choice(nil, nil)
-    end,
-  }
+  return select_items(items, opts, on_choice)
 end
 
 --- @param opts? FzfPickerOpts
