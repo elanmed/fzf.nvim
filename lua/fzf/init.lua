@@ -942,7 +942,7 @@ end
 
 --- @class FzfRgOpts : FzfPickerOpts
 --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
---- @field query? string initial query
+--- @field query? string initial query evaluated as rg arguments before `--` and pattern after, defaults to `-- ''`
 --- @field include? string[] regexes a result entry must match to be listed
 --- @field exclude? string[] regexes a result entry must not match
 --- @field bind_start? string fzf action run on start, e.g. "backward-char"
@@ -991,7 +991,7 @@ M.rg = function(opts)
       .. "+reload(%s)"
     ):format(fzf_query_file, rg_query_file, reload)
 
-    local query = vim.nonnil(picker_opts.query, "")
+    local query = vim.nonnil(picker_opts.query, "-- ''")
     local options = {
       "--with-shell='/bin/sh -c'",
       "--disabled",

@@ -2218,6 +2218,19 @@ T["rg()"]["lists ripgrep matches as path, line, column and text through the scri
   equality(strip_reload_config(args), strip_reload_config(rg_args(args, "|", "one")))
 end
 
+T["rg()"]["evaluates flags typed in the query before the -- separator"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  run_picker("rg", { opts = { query = "-i -- ONE" } })
+
+  expect_fzf_stdin {
+    "a.txt|1|3|a one",
+    "b.txt|1|3|b one",
+    "sp ace.txt|1|7|space one",
+    "we¬ird.txt|1|7|weird one",
+  }
+end
+
 T["rg()"]["opens at full height"] = function()
   make_workspace()
   prefer_real_nvim()
@@ -2353,7 +2366,7 @@ T["rg()"]["passes caller options through to fzf"] = function()
 
   equality(
     strip_reload_config(args),
-    strip_reload_config(rg_args(args, "|", "", { "--multi", "--preview=cat {1}" }))
+    strip_reload_config(rg_args(args, "|", "-- ''", { "--multi", "--preview=cat {1}" }))
   )
 end
 

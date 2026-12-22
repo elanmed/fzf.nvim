@@ -4,7 +4,7 @@ local lib = dofile(vim.fs.joinpath(vim.fs.dirname(arg[0]), "lib.lua"))
 lib.run(function(ctx)
   local delimiter = ctx.delimiter
   local config = ctx.config
-  local query = vim.nonnil(ctx.positional, vim.nonnil(config.query, ""))
+  local query = vim.nonnil(ctx.positional, vim.nonnil(config.query, "-- ''"))
 
   --- @param patterns string[]?
   --- @return vim.regex?
@@ -37,8 +37,8 @@ lib.run(function(ctx)
     "--color=never",
   }
   vim.list_extend(args, vim.nonnil(config.flags, {}))
-  vim.list_extend(args, { "--", query })
-  local result = vim.system(args, { text = true }):wait()
+  local command = table.concat(vim.tbl_map(vim.fn.shellescape, args), " ") .. " " .. query
+  local result = vim.system({ "/bin/sh", "-c", command }, { text = true }):wait()
   if result.code >= 2 then
     io.stderr:write(vim.nonnil(result.stderr, ""))
     return
