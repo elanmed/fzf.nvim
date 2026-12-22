@@ -840,6 +840,59 @@ M.search_history = function(opts)
   })
 end
 
+--- @class FzfLocalMarkPick
+--- @field name string
+--- @field lnum_1i integer
+
+--- @param opts? FzfPickerOpts
+M.local_marks = function(opts)
+  local bufnr = vim.api.nvim_get_current_buf()
+  bundled_picker(opts, {
+    script = "get_local_marks",
+    config = { bufnr = bufnr },
+    make_sinks = function(delimiter)
+      return {
+        --- @param entries string[]
+        sinklist = function(entries)
+          local picks = vim.tbl_map(
+            --- @param entry string
+            --- @return FzfLocalMarkPick
+            function(entry)
+              local fields = M.parse_entry(entry, delimiter)
+              return {
+                name = vim.nonnil(fields[1], ""),
+                lnum_1i = field_position(fields, 2),
+              }
+            end,
+            entries
+          )
+          local filename = vim.api.nvim_buf_get_name(bufnr)
+          if filename == "" then
+            return
+          end
+
+          if #picks == 1 then
+            if vim.api.nvim_get_current_buf() ~= bufnr then
+              vim.cmd.edit(vim.fn.fnameescape(filename))
+            end
+            vim.api.nvim_win_set_cursor(0, { picks[1].lnum_1i, 0 })
+            return
+          end
+
+          vim.fn.setqflist(vim.tbl_map(
+            --- @param pick FzfLocalMarkPick
+            function(pick)
+              return { filename = filename, lnum = pick.lnum_1i, col = 1, text = pick.name }
+            end,
+            picks
+          ))
+          vim.cmd.copen()
+        end,
+      }
+    end,
+  })
+end
+
 --- @class FzfRgOpts : FzfPickerOpts
 --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
 --- @field query? string initial query

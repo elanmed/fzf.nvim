@@ -37,7 +37,7 @@ A plugin, `fzf.nvim`, exposing those pickers as plain Lua functions anyone can c
 25. As a Neovim user, I want aborting a picker to do nothing at all, so that expected cancellation is silent
 26. As a Neovim user, I want a script failure to notify with the stderr excerpt, so that a broken script is diagnosable
 27. As a Neovim user, I want to pick files (`git ls-files` plus untracked), so that open-by-path is one picker away
-28. As a Neovim user, I want to pick help tags, keymaps, colorschemes, diagnostics, oldfiles and search history, so that the plugin covers the lookups I do daily
+28. As a Neovim user, I want to pick help tags, keymaps, colorschemes, diagnostics, oldfiles, search history and local marks, so that the plugin covers the lookups I do daily
 29. As the plugin's author, I want one test file per source file driving real behaviour, so that the port is safe to change
 30. As the plugin's author, I want each picker documented in the README and vimdoc, so that the API is discoverable
 

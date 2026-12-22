@@ -729,6 +729,78 @@ T["global_marks()"]["passes caller options through to fzf"] = function()
   expect_fzf_args { "--delimiter=|", "--multi", "--preview=cat {3}" }
 end
 
+T["local_marks()"] = new_set()
+
+T["local_marks()"]["lists the current buffer's lowercase marks as name and line"] = function()
+  local workspace = make_workspace()
+  set_child_mark(workspace.a_file, "a", 2)
+  set_child_mark(workspace.a_file, "b", 3)
+  set_child_mark(workspace.a_file, "A", 1)
+  prefer_real_nvim()
+  run_picker "local_marks"
+
+  expect_fzf_stdin { "a|2", "b|3" }
+  expect_fzf_args { "--delimiter=|" }
+  expect_no_picker()
+end
+
+T["local_marks()"]["lists only the current buffer's marks"] = function()
+  local workspace = make_workspace()
+  set_child_mark(workspace.b_file, "b", 3)
+  set_child_mark(workspace.a_file, "a", 2)
+  prefer_real_nvim()
+  run_picker "local_marks"
+
+  expect_fzf_stdin { "a|2" }
+  expect_no_picker()
+end
+
+T["local_marks()"]["jumps to the marked line on a single pick"] = function()
+  local workspace = make_workspace()
+  set_child_mark(workspace.a_file, "a", 3)
+  run_picker("local_marks", { source = { "a|3" }, chosen = { "a|3" } })
+
+  test_helpers.expect_buffer(child, { name = workspace.a_file, cursor = { 3, 0 } })
+end
+
+T["local_marks()"]["falls back to the first line when the entry has no line"] = function()
+  local workspace = make_workspace()
+  set_child_mark(workspace.a_file, "a", 3)
+  run_picker("local_marks", { source = { "a" }, chosen = { "a" } })
+
+  test_helpers.expect_buffer(child, { name = workspace.a_file, cursor = { 1, 0 } })
+end
+
+T["local_marks()"]["opens several picks in the quickfix list"] = function()
+  local workspace = make_workspace()
+  set_child_mark(workspace.a_file, "a", 2)
+  run_picker("local_marks", {
+    source = { "a|2", "b|3" },
+    chosen = { "a|2", "b|3" },
+  })
+
+  test_helpers.expect_quickfix(child, {
+    items = {
+      { filename = "a.txt", lnum = 2, col = 1 },
+      { filename = "a.txt", lnum = 3, col = 1 },
+    },
+    quickfix_open = true,
+  })
+end
+
+T["local_marks()"]["passes caller options through to fzf"] = function()
+  local workspace = make_workspace()
+  set_child_mark(workspace.a_file, "a", 2)
+  run_picker("local_marks", {
+    source = { "a|2" },
+    chosen = { "a|2" },
+    opts = { options = { "--multi", "--preview='cat {2}'" } },
+  })
+
+  test_helpers.expect_buffer(child, { name = workspace.a_file, cursor = { 2, 0 } })
+  expect_fzf_args { "--delimiter=|", "--multi", "--preview=cat {2}" }
+end
+
 T["buffers()"] = new_set()
 
 T["buffers()"]["lists listed, loaded buffers inside the working directory as relative paths, skipping unnamed ones"] = function()
