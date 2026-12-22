@@ -60,6 +60,6 @@ lib.run(function(ctx)
   end
   table.sort(entries)
   for _, entry in ipairs(entries) do
-    io.write(entry .. "\n")
+    lib.write_raw(entry)
   end
 end)

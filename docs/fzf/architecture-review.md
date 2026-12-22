@@ -15,7 +15,7 @@ against the hot spot of the commit history — one picker per commit, all inside
 adds a Lua file: each deepening lands as an internal seam inside `init.lua`,
 `scripts/lib.lua`, `health.lua` or the script bodies.
 
-## 1. Give the entry format an owner — Strong
+## 1. Give the entry format an owner — Strong — done
 
 **Files**: `lua/fzf/scripts/lib.lua`, `lua/fzf/init.lua`,
 `lua/fzf/scripts/get_command_history.lua`, `get_search_history.lua`
@@ -24,11 +24,10 @@ adds a Lua file: each deepening lands as an internal seam inside `init.lua`,
 (`lib.lua:37`, `init.lua:517`), `parse_entry` never reverses the `¬`
 substitution, and field order is copied into `{2}` refs and sink index triples.
 
-**Solution**: keep the codec in `scripts/lib.lua` (already the scripts' shared
-module) and have `init.lua` load that same file for its own encode/decrease, so
-one implementation of encode, decode, delimiter and named field lookup serves
-both sides without a new file; raw writing stays an explicit escape hatch in
-its interface.
+**Solution**: the codec lives in `scripts/lib.lua` (already the scripts' shared
+module) and `init.lua` loads that same file for its own encode, so one
+implementation of encode, delimiter and field lookup serves both sides without
+a new file; raw writing stays an explicit escape hatch in its interface.
 
 **Wins**: locality: format bugs live in one module · leverage: one codec, two
 adapters · field names replace index triples · tests cross the codec's

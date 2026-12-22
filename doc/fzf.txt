@@ -183,6 +183,15 @@ API                                                                  *fzf-api*
     --- @param delimiter? string
     --- @return string[]
     M.parse_entry = function(entry, delimiter)
+    
+    --- @class FzfEntryCodec
+    --- @field delimiter string default single-character entry delimiter
+    --- @field escape string internal placeholder standing in for the delimiter and newlines
+    --- @field encode fun(content: string, delimiter?: string): string
+    --- @field fields fun(entry: string, delimiter?: string): string[]
+    --- @field entry fun(fields: string[], delimiter?: string): string
+    
+    M.codec = FzfEntryCodec
 <
 
 ------------------------------------------------------------------------------

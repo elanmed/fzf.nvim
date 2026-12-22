@@ -1,6 +1,5 @@
 local M = {}
 
-local DEFAULT_DELIMITER = "|"
 local HISTORY_LIMIT = 15
 
 --- @param level vim.log.levels
@@ -33,6 +32,13 @@ local resolve_script = function(name)
   local relative = ("lua/fzf/scripts/%s.lua"):format(name)
   return vim.api.nvim_get_runtime_file(relative, false)[1]
 end
+
+--- @type FzfScriptLib
+local script_lib = dofile(vim.nonnil(resolve_script "lib"))
+--- @type FzfEntryCodec
+local codec = script_lib.codec
+
+M.codec = codec
 
 --- @class FzfScriptCommand
 --- @field path string
@@ -239,7 +245,7 @@ local open_async = function(opts)
     return math.max(1, math.floor(lines * height))
   end
 
-  local delimiter = vim.nonnil(opts.delimiter, DEFAULT_DELIMITER)
+  local delimiter = vim.nonnil(opts.delimiter, codec.delimiter)
   local source, source_ok = build_source(opts.source, delimiter)
   if not source_ok then
     return false
@@ -388,7 +394,7 @@ M.script = function(path, config)
     defaults = vim.nonnil(bundled_script_defaults[path], {})
   end
   local script_config =
-    vim.tbl_extend("force", { delimiter = DEFAULT_DELIMITER }, defaults, vim.nonnil(config, {}))
+    vim.tbl_extend("force", { delimiter = codec.delimiter }, defaults, vim.nonnil(config, {}))
   return script_command { path = vim.nonnil(resolved, path), config = script_config }
 end
 
@@ -396,7 +402,7 @@ end
 --- @param delimiter? string
 --- @return string[]
 M.parse_entry = function(entry, delimiter)
-  return vim.split(entry, vim.nonnil(delimiter, DEFAULT_DELIMITER), { plain = true })
+  return codec.fields(entry, delimiter)
 end
 
 --- @class FzfFileFields
@@ -506,7 +512,7 @@ end
 --- @param spec FzfPickerSpec
 local bundled_picker = function(opts, spec)
   local picker_opts = vim.nonnil(opts, {})
-  local delimiter = vim.nonnil(picker_opts.delimiter, DEFAULT_DELIMITER)
+  local delimiter = vim.nonnil(picker_opts.delimiter, codec.delimiter)
   local source = bundled_command { name = spec.script, config = spec.config, delimiter = delimiter }
   if source == nil then
     return
@@ -527,13 +533,6 @@ local bundled_picker = function(opts, spec)
   }
 end
 
---- @param content string
---- @return string content with the delimiter and newlines collapsed to the placeholder
-local sanitize = function(content)
-  local collapsed = table.concat(vim.split(content, "\n", { plain = true }), "¬")
-  return table.concat(vim.split(collapsed, DEFAULT_DELIMITER, { plain = true }), "¬")
-end
-
 --- @generic T
 --- @param items T[]
 --- @param opts? vim.ui.select.Opts
@@ -543,7 +542,7 @@ M.ui_select = function(items, opts, on_choice)
   local format_item = vim.nonnil(select_opts.format_item, tostring)
   local entries = {}
   for index, item in ipairs(items) do
-    table.insert(entries, ("%d|%s"):format(index, sanitize(format_item(item))))
+    table.insert(entries, codec.entry { tostring(index), format_item(item) })
   end
   M.open {
     source = entries,
@@ -912,7 +911,7 @@ M.rg = function(opts)
     end
 
     local picker_opts = vim.nonnil(opts, {})
-    local delimiter = vim.nonnil(picker_opts.delimiter, DEFAULT_DELIMITER)
+    local delimiter = vim.nonnil(picker_opts.delimiter, codec.delimiter)
     local path = bundled_script "get_rg_results"
     if path == nil then
       return

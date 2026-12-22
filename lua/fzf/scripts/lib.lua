@@ -4,19 +4,64 @@
 --- @field positional? string first argument after the servername, e.g. an rg query
 --- @field request fun(method: string, ...: any): any RPC to the parent, connecting on first use
 
+--- @class FzfEntryCodec
+--- @field delimiter string default single-character entry delimiter
+--- @field escape string internal placeholder standing in for the delimiter and newlines
+--- @field encode fun(content: string, delimiter?: string): string
+--- @field fields fun(entry: string, delimiter?: string): string[]
+--- @field entry fun(fields: string[], delimiter?: string): string
+
 --- @class FzfScriptLib
+--- @field codec FzfEntryCodec
 --- @field connect fun(servername: string): integer
 --- @field config fun(): table<string, any>
 --- @field run fun(body: fun(ctx: FzfScriptContext))
---- @field sanitize fun(content: string, delimiter: string): string
 --- @field entry fun(fields: string[], delimiter: string): string
 --- @field write_entry fun(fields: string[], delimiter: string)
+--- @field write_raw fun(content: string)
 --- @field relative_path fun(file: string, cwd: string): string?
 --- @field default_delimiter string
 
 local M = {}
 
-M.default_delimiter = "|"
+local ENTRY_DELIMITER = "|"
+local ENTRY_ESCAPE = "¬"
+
+--- @param content string
+--- @param delimiter? string
+--- @return string
+local encode_field = function(content, delimiter)
+  local collapsed = table.concat(vim.split(content, "\n", { plain = true }), ENTRY_ESCAPE)
+  local separator = vim.nonnil(delimiter, ENTRY_DELIMITER)
+  return table.concat(vim.split(collapsed, separator, { plain = true }), ENTRY_ESCAPE)
+end
+
+--- @type FzfEntryCodec
+local codec = {
+  delimiter = ENTRY_DELIMITER,
+  escape = ENTRY_ESCAPE,
+  encode = encode_field,
+  --- @param entry string
+  --- @param delimiter? string
+  --- @return string[]
+  fields = function(entry, delimiter)
+    return vim.split(entry, vim.nonnil(delimiter, ENTRY_DELIMITER), { plain = true })
+  end,
+  --- @param fields string[]
+  --- @param delimiter? string
+  --- @return string
+  entry = function(fields, delimiter)
+    --- @param field string
+    --- @return string
+    local encoded = vim.tbl_map(function(field)
+      return encode_field(field, delimiter)
+    end, fields)
+    return table.concat(encoded, vim.nonnil(delimiter, ENTRY_DELIMITER))
+  end,
+}
+
+M.codec = codec
+M.default_delimiter = codec.delimiter
 
 --- @param servername string
 --- @return integer
@@ -72,14 +117,6 @@ M.run = function(body)
   end
 end
 
---- @param content string
---- @param delimiter string
---- @return string
-M.sanitize = function(content, delimiter)
-  local collapsed = table.concat(vim.split(content, "\n", { plain = true }), "¬")
-  return table.concat(vim.split(collapsed, delimiter, { plain = true }), "¬")
-end
-
 --- @param file string
 --- @param cwd string
 --- @return string?
@@ -96,20 +133,17 @@ M.relative_path = function(file, cwd)
   return vim.fs.relpath(cwd, file)
 end
 
---- @param fields string[]
---- @param delimiter string
---- @return string
-M.entry = function(fields, delimiter)
-  local sanitized = vim.tbl_map(function(field)
-    return M.sanitize(field, delimiter)
-  end, fields)
-  return table.concat(sanitized, delimiter)
-end
+M.entry = codec.entry
 
 --- @param fields string[]
 --- @param delimiter string
 M.write_entry = function(fields, delimiter)
   io.write(M.entry(fields, delimiter) .. "\n")
+end
+
+--- @param content string
+M.write_raw = function(content)
+  io.write(content .. "\n")
 end
 
 return M

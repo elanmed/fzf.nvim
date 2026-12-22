@@ -599,11 +599,31 @@ end
 
 T["script lib"] = new_set()
 
-T["script lib"]["sanitizes delimiters and newlines to the internal placeholder"] = function()
+T["codec"] = new_set()
+
+T["codec"]["collapses the delimiter and newlines to the escape placeholder"] = function()
+  local codec = require("fzf").codec
+  equality(codec.encode("a|b\nc", "|"), "a¬b¬c")
+  equality(codec.encode("a;b\nc", ";"), "a¬b¬c")
+  equality(codec.encode "plain", "plain")
+end
+
+T["codec"]["joins encoded fields with the delimiter"] = function()
+  local codec = require("fzf").codec
+  equality(codec.entry({ "we|ird", "two\nlines" }, "|"), "we¬ird|two¬lines")
+  equality(codec.entry({ "a", "b" }, ";"), "a;b")
+end
+
+T["codec"]["splits an entry back into its fields"] = function()
+  local codec = require("fzf").codec
+  equality(codec.fields(codec.entry({ "a", "b;c" }, ";"), ";"), { "a", "b¬c" })
+end
+
+T["script lib"]["encodes entries through the shared codec"] = function()
+  local codec = require("fzf").codec
   local lib = dofile(vim.fs.joinpath(vim.fs.abspath ".", "lua", "fzf", "scripts", "lib.lua"))
-  equality(lib.sanitize("a|b\nc", "|"), "a¬b¬c")
-  equality(lib.sanitize("a;b\nc", ";"), "a¬b¬c")
-  equality(lib.sanitize("plain", "|"), "plain")
+  equality(lib.default_delimiter, codec.delimiter)
+  equality(lib.entry({ "we|ird", "two\nlines" }, "|"), "we¬ird|two¬lines")
 end
 
 T["script lib"]["keeps paths inside cwd relative and rejects outside prefixes"] = function()

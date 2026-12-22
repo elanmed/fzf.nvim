@@ -9,7 +9,7 @@ lib.run(function(ctx)
     local item = ctx.request("nvim_call_function", "histget", { "cmd", i * -1 })
     if item ~= nil and item ~= "" then
       -- Write raw: write_entry would replace delimiters with ¬ and corrupt the command.
-      io.write(item .. "\n")
+      lib.write_raw(item)
     end
   end
 end)
