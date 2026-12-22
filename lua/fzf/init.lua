@@ -824,6 +824,11 @@ M.diagnostics = function(opts)
   })
 end
 
+--- @param opts? FzfPickerOpts
+M.oldfiles = function(opts)
+  file_picker(opts, { script = "get_oldfiles", filename_index = 1 })
+end
+
 --- @class FzfRgOpts : FzfPickerOpts
 --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
 --- @field query? string initial query

@@ -1929,6 +1929,89 @@ T["diagnostics()"]["threads a per-call delimiter into the script and the fzf fla
   expect_no_picker()
 end
 
+--- @class OldfilesWorkspace
+--- @field dir string
+--- @field inside_file string
+--- @field second_file string
+--- @field outside_file string
+
+--- @return OldfilesWorkspace
+local function make_oldfiles_workspace()
+  local root = vim.fn.tempname()
+  local dir = vim.fs.joinpath(root, "project")
+  local outside = vim.fs.joinpath(root, "outside")
+  vim.fs.mkdir(dir, { parents = true })
+  vim.fs.mkdir(outside, { parents = true })
+  MiniTest.finally(function()
+    vim.fs.rm(root, { recursive = true, force = true })
+  end)
+
+  --- @type OldfilesWorkspace
+  local workspace = {
+    dir = dir,
+    inside_file = vim.fs.joinpath(dir, "a.txt"),
+    second_file = vim.fs.joinpath(dir, "c.txt"),
+    outside_file = vim.fs.joinpath(outside, "b.txt"),
+  }
+  vim.fn.writefile({ "inside" }, workspace.inside_file)
+  vim.fn.writefile({ "second" }, workspace.second_file)
+  vim.fn.writefile({ "outside" }, workspace.outside_file)
+  child.lua_func(
+    --- @param path string
+    function(path)
+      vim.cmd.cd(path)
+    end,
+    dir
+  )
+  return workspace
+end
+
+--- @param files string[]
+local function set_child_oldfiles(files)
+  child.lua_func(function(paths)
+    vim.v.oldfiles = paths
+  end, files)
+end
+
+T["oldfiles()"] = new_set()
+
+T["oldfiles()"]["lists recent files relative to the working directory where possible"] = function()
+  local workspace = make_oldfiles_workspace()
+  set_child_oldfiles { workspace.inside_file, workspace.outside_file }
+  prefer_real_nvim()
+  run_picker "oldfiles"
+
+  expect_fzf_stdin { "a.txt", workspace.outside_file }
+  expect_fzf_args { "--delimiter=|" }
+  expect_no_picker()
+end
+
+T["oldfiles()"]["edits the picked file"] = function()
+  local workspace = make_oldfiles_workspace()
+  run_picker("oldfiles", {
+    source = { "a.txt", workspace.outside_file },
+    chosen = { "a.txt" },
+  })
+
+  test_helpers.expect_buffer(child, { name = workspace.inside_file, cursor = { 1, 0 } })
+end
+
+T["oldfiles()"]["opens several picks in the quickfix list"] = function()
+  make_oldfiles_workspace()
+  run_picker("oldfiles", {
+    source = { "a.txt", "c.txt" },
+    chosen = { "a.txt", "c.txt" },
+  })
+
+  test_helpers.expect_quickfix(child, {
+    items = {
+      { filename = "a.txt", lnum = 1, col = 1 },
+      { filename = "c.txt", lnum = 1, col = 1 },
+    },
+    quickfix_open = true,
+  })
+end
+
 T["rg()"] = new_set()
 
 T["rg()"]["lists ripgrep matches as path, line, column and text through the script"] = function()

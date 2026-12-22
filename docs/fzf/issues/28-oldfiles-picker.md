@@ -1,13 +1,14 @@
 # 28: Oldfiles picker
 
-**What to build:** `oldfiles()` opens a multi-select picker over recently used files; one pick edits the file, several open in the quickfix list.
+**What to build:** `oldfiles()` opens a picker over recently used files; one pick edits the file, several open in the quickfix list, shipping no default fzf flags.
 
 **Blocked by:** 08 (Picker core and test harness)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `oldfiles()` lists the recent files Neovim remembers, as relative paths where possible
-- [ ] one pick edits the file; several open in the quickfix list
-- [ ] the picker is exported, its README section and regenerated vimdoc
-- [ ] tests assert the listing and the sink
-- [ ] `make test`, `make lint`, `make format` pass
+- [x] `oldfiles()` lists the recent files Neovim remembers, as relative paths where possible
+- [x] the picker ships no default fzf flags
+- [x] one pick edits the file; several open in the quickfix list
+- [x] the picker and `get_oldfiles` are exported, listed in the README, and in regenerated vimdoc
+- [x] tests assert the listing and the sink
+- [x] `make test`, `make lint`, `make format` pass
