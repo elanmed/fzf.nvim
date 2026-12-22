@@ -735,7 +735,7 @@ M.help_tags = function(opts)
           if tag == nil or tag == "" then
             return
           end
-          vim.cmd.help(tag)
+          vim.cmd.help(vim.fn.escape(tag, "\\%"))
         end,
       }
     end,

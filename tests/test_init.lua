@@ -240,12 +240,17 @@ end
 
 --- @param name string
 --- @param expected string[]
-local function expect_fake_file(name, expected)
+--- @param filter? fun(line: string): boolean
+local function expect_fake_file(name, expected, filter)
   test_helpers.expect_eventually(function()
     if vim.uv.fs_stat(fake_file(name)) == nil then
       return {}
     end
-    return vim.fn.readfile(fake_file(name))
+    local lines = vim.fn.readfile(fake_file(name))
+    if filter == nil then
+      return lines
+    end
+    return vim.tbl_filter(filter, lines)
   end, expected)
 end
 
@@ -1604,7 +1609,10 @@ local function make_help_workspace()
     help_file = vim.fs.joinpath(dir, "doc", "helper.txt"),
   }
   vim.fn.writefile({ "Help test entry", "", "Body of *test-tag* here." }, workspace.help_file)
-  vim.fn.writefile({ "test-tag\thelper.txt\t/*test-tag*" }, vim.fs.joinpath(dir, "doc", "tags"))
+  vim.fn.writefile(
+    { "!_TAG_FILE_SORTED\t1\t//", "test-tag\thelper.txt\t/*test-tag*" },
+    vim.fs.joinpath(dir, "doc", "tags")
+  )
   child.lua_func(
     --- @param path string
     function(path)
@@ -1619,19 +1627,14 @@ end
 --- @param prefix string
 --- @param expected string[]
 local function expect_stdin_entries(prefix, expected)
-  test_helpers.expect_eventually(function()
-    local path = fake_file "stdin"
-    if vim.uv.fs_stat(path) == nil then
-      return {}
+  expect_fake_file(
+    "stdin",
+    expected,
+    --- @param line string
+    function(line)
+      return vim.startswith(line, prefix)
     end
-    return vim.tbl_filter(
-      --- @param line string
-      function(line)
-        return vim.startswith(line, prefix)
-      end,
-      vim.fn.readfile(path)
-    )
-  end, expected)
+  )
 end
 
 T["help_tags()"] = new_set()
@@ -1642,6 +1645,7 @@ T["help_tags()"]["lists help tags with the file holding them"] = function()
   run_picker "help_tags"
 
   expect_stdin_entries("test-tag|", { "test-tag|" .. workspace.help_file })
+  expect_stdin_entries("!_TAG_", {})
   expect_fzf_args { "--delimiter=|" }
   expect_no_picker()
 end
@@ -1654,6 +1658,7 @@ T["help_tags()"]["opens the chosen help entry at its tag"] = function()
   })
 
   test_helpers.expect_buffer(child, { name = workspace.help_file, cursor = { 3, 8 } })
+  expect_fzf_args { "--delimiter=|" }
 end
 
 T["help_tags()"]["threads a per-call delimiter into the script and the fzf flag"] = function()

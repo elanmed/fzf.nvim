@@ -6,13 +6,9 @@ local config = lib.config()
 local delimiter = config.delimiter
 
 local chan = lib.connect(servername)
---- @type string[] | nil
-local tags_files = vim.rpcrequest(chan, "nvim_get_runtime_file", "doc/tags", true)
+--- @type string[]
+local tags_files = vim.rpcrequest(chan, "nvim_get_runtime_file", "doc/tags*", true)
 vim.fn.chanclose(chan)
-if tags_files == nil then
-  pcall(vim.fn.serverstop, vim.v.servername)
-  return
-end
 
 for _, tags_file in ipairs(tags_files) do
   local doc_dir = vim.fs.dirname(tags_file)
