@@ -3,8 +3,8 @@
 ==============================================================================
 Table of Contents                                      *fzf-table-of-contents*
 
-Features ...................................................... |fzf-features|
 Scripts ........................................................ |fzf-scripts|
+Example ........................................................ |fzf-example|
 API ................................................................ |fzf-api|
 Autocommand events .................................. |fzf-autocommand-events|
 
@@ -16,95 +16,67 @@ Run `fzf` over entries in a floating terminal and send the picks to a sink.
 
 
 ------------------------------------------------------------------------------
-FEATURES                                                        *fzf-features*
-
-
-- `global_marks()` — jump to a global mark; multiple picks fill the quickfix
-  list.
-- `buffers()` — jump to a listed, loaded buffer in the working directory;
-  multiple picks fill the quickfix list.
-- `registers()` — yank a numbered register to the unnamed and clipboard
-  registers.
-- `command_history()` — pick a recent command-line history entry and re-run
-  it.
-- `quickfix_list()` — jump to an entry in the current quickfix list;
-  multiple picks fill the quickfix list; no default fzf flags.
-- `quickfix_stack()` — pick a list from the quickfix stack, making it
-  current and opening the quickfix window.
-- `buffer_lines()` — pick a line of the current buffer and move the cursor
-  to it, or to the query's first fuzzy match when the caller passes
-  `--print-query`.
-- `git_status()` — pick changed files from `git status`; one pick edits at
-  the first changed hunk, several fill the quickfix list; no default fzf flags
-  — `get_git_status` and `restore_git_file` are referenceable via
-  `script()`.
-- `files()` — pick tracked files and untracked files git does not ignore;
-  one pick edits the file, several fill the quickfix list; no default fzf
-  flags — the preview and multi-select stay the caller's.
-- `help_tags()` — pick a help tag and open its entry; no default fzf flags
-  — the preview stays the caller's.
-- `keymaps()` — pick a mapping of the current mode (or `mode` when given)
-  and leave its right-hand side on the command line; no default fzf flags.
-- `colorschemes()` — pick an installed colorscheme and apply it; no default
-  fzf flags.
-- `diagnostics()` — pick the current buffer's diagnostics; one pick jumps to
-  the position, several open in the quickfix list; no default fzf flags.
-- `oldfiles()` — pick a recently used file; one pick edits it, several fill
-  the quickfix list; no default fzf flags.
-- `search_history()` — pick a recent search pattern and leave it on the
-  search line; no default fzf flags.
-- `rg()` — search the project with ripgrep at full height, toggling ripgrep
-  and fzf filtering on `ctrl-r`/`ctrl-f` with the query preserved; accepts
-  preset `flags`, an initial `query`, `include`/`exclude` result patterns and
-  a `bind_start` action; one pick jumps to the match's line and column,
-  several fill the quickfix list; preview and multi-select stay the caller's.
-- `replay()` — reopen the last picker with its query restored; warns when
-  there is nothing to replay.
-- `ui_select(items, opts, on_choice)` — give a `vim.ui.select` prompt to
-  fzf: `format_item` output as the list, `prompt` as the header, the choice
-  returned by index, abort calling back with nil.
-
-------------------------------------------------------------------------------
 SCRIPTS                                                          *fzf-scripts*
 
 
 Referenceable through `script(name)`:
 
-- `delete_mark` — delete the mark in field 1.
-- `global_marks` — list uppercase global marks in the working directory as
+- `delete_mark` - delete the mark in field 1.
+- `global_marks` - list uppercase global marks in the working directory as
   `name|line|relative-path`.
-- `delete_buffer` — delete the buffer in field 1.
-- `get_buffers` — list listed, loaded buffers in the working directory as
+- `delete_buffer` - delete the buffer in field 1.
+- `get_buffers` - list listed, loaded buffers in the working directory as
   `bufnr|relative-path`.
-- `get_registers` — list numbered registers as `number|value`.
-- `get_command_history` — list recent command-line history entries, newest
+- `get_registers` - list numbered registers as `number|value`.
+- `get_command_history` - list recent command-line history entries, newest
   first.
-- `get_lines` — list a buffer's lines as `line|text`.
-- `get_qf_list` — list the current quickfix entries as
+- `get_lines` - list a buffer's lines as `line|text`.
+- `get_qf_list` - list the current quickfix entries as
   `path|line|column|text`.
-- `get_qf_stack` — list the quickfix stack as
-  `number|title|size|first-item`.
-- `get_git_status` — list git status entries as `status|path`, with renames
+- `get_qf_stack` - list the quickfix stack as `number|title|size|first-item`.
+- `get_git_status` - list git status entries as `status|path`, with renames
   reduced to the new path.
-- `restore_git_file` — restore the tracked file in field 2, or remove it
-  when untracked.
-- `get_files` — list tracked files and untracked files git does not ignore,
+- `restore_git_file` - restore the tracked file in field 2, or remove it when
+  untracked.
+- `get_files` - list tracked files and untracked files git does not ignore,
   one path per entry.
-- `get_help_tags` — list every help tag in the runtime as `tag|path`, with
-  the path of the help file holding it.
-- `get_keymaps` — list the mappings of the configured mode as
+- `get_help_tags` - list every help tag in the runtime as `tag|path`, with the
+  path of the help file holding it.
+- `get_keymaps` - list the mappings of the configured mode as
   `mode|lhs|description|rhs`, skipping Lua callback mappings.
-- `get_colorschemes` — list the colorscheme names Neovim reports as
-  available.
-- `get_diagnostics` — list the current buffer's diagnostics as
+- `get_colorschemes` - list the colorscheme names Neovim reports as available.
+- `get_diagnostics` - list the current buffer's diagnostics as
   `path|line|column|severity|message`.
-- `get_oldfiles` — list the recent files Neovim remembers, cwd-relative
-  where possible.
-- `get_search_history` — list recent search patterns, newest first.
-- `get_rg_results` — run ripgrep with the `query` from the config, or from
-  the argument the picker puts before it, and list matches as
+- `get_oldfiles` - list the recent files Neovim remembers, cwd-relative where
+  possible.
+- `get_search_history` - list recent search patterns, newest first.
+- `get_local_marks` - list the current buffer's lowercase marks as
+  `name|line`.
+- `get_rg_results` - run ripgrep with the `query` from the config, or from the
+  argument the picker puts before it, and list matches as
   `path|line|column|text`, filtered by the configured `include`/`exclude`
   regexes.
+
+------------------------------------------------------------------------------
+EXAMPLE                                                          *fzf-example*
+
+
+Bind a bundled script to a key in a picker:
+
+>lua
+    local fzf = require "fzf"
+    
+    fzf.global_marks {
+      options = {
+        "--preview='echo {3}'",
+        "--bind='ctrl-d:execute(" .. fzf.script "delete_mark" .. ")'",
+      },
+    }
+<
+`fzf.script "delete_mark"` resolves the bundled script to `nvim -l <path>
+<servername> '<json>'` with the script's own default config (`{ mark = "{1}"
+}`) filled in, so the bind deletes the mark in field 1.
+
 
 ------------------------------------------------------------------------------
 API                                                                  *fzf-api*
@@ -180,6 +152,9 @@ API                                                                  *fzf-api*
     
     --- @param opts? FzfPickerOpts
     M.search_history = function(opts)
+    
+    --- @param opts? FzfPickerOpts
+    M.local_marks = function(opts)
     
     --- @class FzfRgOpts : FzfPickerOpts
     --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
