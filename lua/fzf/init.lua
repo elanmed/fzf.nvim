@@ -956,7 +956,7 @@ end
 
 --- @class FzfRgOpts : FzfPickerOpts
 --- @field flags? string[] ripgrep flags placed before the query, e.g. { "-S", "-F" }
---- @field query? string initial query evaluated as rg arguments before `--` and pattern after, defaults to `-- ''`
+--- @field query? string initial query box text, evaluated as rg arguments before `--` and pattern after, defaults to empty
 --- @field include? string[] regexes a result entry must match to be listed
 --- @field exclude? string[] regexes a result entry must not match
 --- @field bind_start? string fzf action run on start, e.g. "backward-char"
@@ -983,22 +983,28 @@ BEGIN {
 
 --- @param opts FzfRgOpts
 --- @param delimiter string
---- @param query string shell-ready query expression
---- @return string
-local rg_pipeline = function(opts, delimiter, query)
-  local command = table.concat({
+--- @return string ripgrep invocation up to and including caller flags
+local rg_head = function(opts, delimiter)
+  local parts = {
     "rg",
     "--null",
     "--field-match-separator=" .. vim.fn.shellescape(delimiter),
     "--column",
     "--color=never",
-  }, " ")
+  }
   for _, flag in ipairs(vim.nonnil(opts.flags, {})) do
-    command = command .. " " .. vim.fn.shellescape(flag)
+    table.insert(parts, vim.fn.shellescape(flag))
   end
-  command = ("%s %s | awk -v delim=%s %s"):format(
-    command,
-    query,
+  return table.concat(parts, " ")
+end
+
+--- @param opts FzfRgOpts
+--- @param delimiter string
+--- @param rg_invocation string ripgrep invocation emitting raw matches
+--- @return string
+local rg_pipeline = function(opts, delimiter, rg_invocation)
+  local command = ("%s | awk -v delim=%s %s"):format(
+    rg_invocation,
     vim.fn.shellescape(delimiter),
     vim.fn.shellescape(rg_awk_encoder)
   )
@@ -1022,8 +1028,20 @@ M.rg = function(opts)
 
     local picker_opts = vim.nonnil(opts, {})
     local delimiter = vim.nonnil(picker_opts.delimiter, codec.delimiter)
-    local query = vim.nonnil(picker_opts.query, "-- ''")
-    local reload = rg_pipeline(picker_opts, delimiter, "{q}") .. " || true"
+    local query = vim.nonnil(picker_opts.query, "")
+    local trimmed = vim.trim(query)
+    local source_query = query
+    if trimmed == "" then
+      source_query = "-- ''"
+    elseif vim.endswith(trimmed, "--") then
+      source_query = query .. " ''"
+    end
+    local head = rg_head(picker_opts, delimiter)
+    local reload = rg_pipeline(
+      picker_opts,
+      delimiter,
+      ("eval %s {q}"):format(vim.fn.shellescape(head))
+    ) .. " || true"
 
     local start = "start:unbind(ctrl-r)"
     if picker_opts.bind_start ~= nil then
@@ -1060,7 +1078,7 @@ M.rg = function(opts)
       table.insert(options, "--query=" .. vim.fn.shellescape(query))
     end
     M.open {
-      source = rg_pipeline(picker_opts, delimiter, query),
+      source = rg_pipeline(picker_opts, delimiter, head .. " " .. source_query),
       options = vim.list_extend(vim.list_extend({}, options), vim.nonnil(picker_opts.options, {})),
       delimiter = delimiter,
       height = vim.nonnil(picker_opts.height, 1),

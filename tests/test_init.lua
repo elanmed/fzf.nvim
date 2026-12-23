@@ -2271,6 +2271,55 @@ T["rg()"]["is case-sensitive and skips hidden files without caller flags"] = fun
   expect_rg_args(args, { query = "one" })
 end
 
+T["rg()"]["opens with an empty query box listing every match"] = function()
+  make_workspace()
+  prefer_real_nvim()
+  run_picker "rg"
+  local args = wait_for_fzf_args()
+
+  expect_fzf_stdin_unordered {
+    "a.txt|1|1|a one",
+    "a.txt|2|1|a two",
+    "a.txt|3|1|a three",
+    "b.txt|1|1|b one",
+    "b.txt|2|1|b two",
+    "b.txt|3|1|b three",
+    "sp ace.txt|1|1|space one",
+    "sp ace.txt|2|1|space two",
+    "we¬ird.txt|1|1|weird one",
+  }
+  expect_rg_args(args, {})
+end
+
+T["rg()"]["keeps typed flags in the query box and applies them on reload"] = function()
+  local workspace = make_workspace()
+  prefer_real_nvim()
+  run_picker("rg", { opts = { query = "-i -- " } })
+  local args = wait_for_fzf_args()
+
+  expect_fzf_stdin_unordered {
+    "a.txt|1|1|a one",
+    "a.txt|2|1|a two",
+    "a.txt|3|1|a three",
+    "b.txt|1|1|b one",
+    "b.txt|2|1|b two",
+    "b.txt|3|1|b three",
+    "sp ace.txt|1|1|space one",
+    "sp ace.txt|2|1|space two",
+    "we¬ird.txt|1|1|weird one",
+  }
+  expect_rg_args(args, { query = "-i -- " })
+  equality(
+    reload_entries(args, "-i -- ONE", workspace.dir),
+    vim.fn.sort {
+      "a.txt|1|3|a one",
+      "b.txt|1|3|b one",
+      "sp ace.txt|1|7|space one",
+      "we¬ird.txt|1|7|weird one",
+    }
+  )
+end
+
 T["rg()"]["treats an uppercase query as case-sensitive unless flags say otherwise"] = function()
   make_workspace()
   prefer_real_nvim()
@@ -2437,7 +2486,7 @@ T["rg()"]["passes caller options through to fzf"] = function()
   run_picker("rg", { opts = { options = { "--multi", "--preview='cat {1}'" } } })
   local args = wait_for_fzf_args()
 
-  expect_rg_args(args, { query = "-- ''", options = { "--multi", "--preview=cat {1}" } })
+  expect_rg_args(args, { options = { "--multi", "--preview=cat {1}" } })
 end
 
 T["rg()"]["warns and opens no window when rg is missing"] = function()
