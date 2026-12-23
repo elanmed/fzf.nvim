@@ -44,8 +44,6 @@ Referenceable through `script(name)`:
   - list recent search patterns, newest first.
 - `get_local_marks`
   - list the current buffer's lowercase marks as `name|line`.
-- `get_rg_results`
-  - run ripgrep with the `query` from the config, or from the argument the picker puts before it, and list matches as `path|line|column|text`, filtered by the configured `include`/`exclude` regexes.
 
 ## Example
 

@@ -27,11 +27,9 @@ local ensure_main_loop = function()
 end
 
 --- @param name string
---- @param ext? string
 --- @return string?
-local resolve_script = function(name, ext)
-  ext = vim.nonnil(ext, "lua")
-  local relative = ("lua/fzf/scripts/%s.%s"):format(name, ext)
+local resolve_script = function(name)
+  local relative = ("lua/fzf/scripts/%s.lua"):format(name)
   return vim.api.nvim_get_runtime_file(relative, false)[1]
 end
 
@@ -94,10 +92,9 @@ end
 --- @field delimiter string
 
 --- @param name string bundled script name
---- @param ext? string
 --- @return string? resolved path, nil after notifying when missing
-local bundled_script = function(name, ext)
-  local path = resolve_script(name, ext)
+local bundled_script = function(name)
+  local path = resolve_script(name)
   if path == nil then
     notify(vim.log.levels.ERROR, "script not found: %s", name)
   end
@@ -964,6 +961,58 @@ end
 --- @field exclude? string[] regexes a result entry must not match
 --- @field bind_start? string fzf action run on start, e.g. "backward-char"
 
+local rg_awk_encoder = [[function encode(content, count, parts, part_index, result) {
+  count = split(content, parts, delim)
+  result = parts[1]
+  for (part_index = 2; part_index <= count; part_index++) {
+    result = result "¬" parts[part_index]
+  }
+  return result
+}
+BEGIN {
+  FS = "\0"
+}
+{
+  field_count = split($2, fields, delim)
+  text = fields[3]
+  for (field_index = 4; field_index <= field_count; field_index++) {
+    text = text delim fields[field_index]
+  }
+  print encode($1) delim fields[1] delim fields[2] delim encode(text)
+}]]
+
+--- @param opts FzfRgOpts
+--- @param delimiter string
+--- @param query string shell-ready query expression
+--- @return string
+local rg_pipeline = function(opts, delimiter, query)
+  local command = table.concat({
+    "rg",
+    "--null",
+    "--field-match-separator=" .. vim.fn.shellescape(delimiter),
+    "--column",
+    "--color=never",
+  }, " ")
+  for _, flag in ipairs(vim.nonnil(opts.flags, {})) do
+    command = command .. " " .. vim.fn.shellescape(flag)
+  end
+  command = ("%s %s | awk -v delim=%s %s"):format(
+    command,
+    query,
+    vim.fn.shellescape(delimiter),
+    vim.fn.shellescape(rg_awk_encoder)
+  )
+  if opts.include ~= nil then
+    command = command
+      .. (" | rg --regexp %s"):format(vim.fn.shellescape(table.concat(opts.include, "|")))
+  end
+  if opts.exclude ~= nil then
+    command = command
+      .. (" | rg --invert-match %s"):format(vim.fn.shellescape(table.concat(opts.exclude, "|")))
+  end
+  return command
+end
+
 --- @param opts? FzfRgOpts
 M.rg = function(opts)
   cb_async(function()
@@ -973,34 +1022,8 @@ M.rg = function(opts)
 
     local picker_opts = vim.nonnil(opts, {})
     local delimiter = vim.nonnil(picker_opts.delimiter, codec.delimiter)
-    local path = bundled_script("get_rg_results", "sh")
-    if path == nil then
-      return
-    end
-
-    local include_rg_result_pipe = (function()
-      if picker_opts.include == nil then
-        return ""
-      end
-      return (" | rg --regexp %s"):format(
-        vim.fn.shellescape(table.concat(picker_opts.include, "|"))
-      )
-    end)()
-
-    local exclude_rg_result_pipe = (function()
-      if picker_opts.exclude == nil then
-        return ""
-      end
-      return (" | rg --invert-match %s"):format(
-        vim.fn.shellescape(table.concat(picker_opts.exclude, "|"))
-      )
-    end)()
-
-    local reload = ("%s {q}%s%s || true"):format(
-      vim.fn.shellescape(path),
-      include_rg_result_pipe,
-      exclude_rg_result_pipe
-    )
+    local query = vim.nonnil(picker_opts.query, "-- ''")
+    local reload = rg_pipeline(picker_opts, delimiter, "{q}") .. " || true"
 
     local start = "start:unbind(ctrl-r)"
     if picker_opts.bind_start ~= nil then
@@ -1024,7 +1047,6 @@ M.rg = function(opts)
       .. "+reload(%s)"
     ):format(fzf_query_file, rg_query_file, reload)
 
-    local query = vim.nonnil(picker_opts.query, "-- ''")
     local options = {
       "--with-shell='/bin/sh -c'",
       "--disabled",
@@ -1038,12 +1060,7 @@ M.rg = function(opts)
       table.insert(options, "--query=" .. vim.fn.shellescape(query))
     end
     M.open {
-      source = ("%s %s%s%s"):format(
-        vim.fn.shellescape(path),
-        vim.fn.shellescape(query),
-        include_rg_result_pipe,
-        exclude_rg_result_pipe
-      ),
+      source = rg_pipeline(picker_opts, delimiter, query),
       options = vim.list_extend(vim.list_extend({}, options), vim.nonnil(picker_opts.options, {})),
       delimiter = delimiter,
       height = vim.nonnil(picker_opts.height, 1),

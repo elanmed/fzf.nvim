@@ -6,7 +6,7 @@ dir="$FAKE_FZF_DIR"
 # (for example --delimiter=). Truncate first so repeated runs start clean.
 : >"$dir/args"
 for arg in "$@"; do
-  printf '%s\n' "$arg" >>"$dir/args"
+  printf '%s\n' "${arg//$'\n'/\\n}" >>"$dir/args"
 done
 
 # Drain stdin (the source's entries, piped in by the shell command) and save
