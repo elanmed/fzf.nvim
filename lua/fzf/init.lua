@@ -27,9 +27,11 @@ local ensure_main_loop = function()
 end
 
 --- @param name string
+--- @param ext? string
 --- @return string?
-local resolve_script = function(name)
-  local relative = ("lua/fzf/scripts/%s.lua"):format(name)
+local resolve_script = function(name, ext)
+  ext = vim.nonnil(ext, "lua")
+  local relative = ("lua/fzf/scripts/%s.%s"):format(name, ext)
   return vim.api.nvim_get_runtime_file(relative, false)[1]
 end
 
@@ -92,9 +94,10 @@ end
 --- @field delimiter string
 
 --- @param name string bundled script name
+--- @param ext? string
 --- @return string? resolved path, nil after notifying when missing
-local bundled_script = function(name)
-  local path = resolve_script(name)
+local bundled_script = function(name, ext)
+  local path = resolve_script(name, ext)
   if path == nil then
     notify(vim.log.levels.ERROR, "script not found: %s", name)
   end
@@ -970,19 +973,35 @@ M.rg = function(opts)
 
     local picker_opts = vim.nonnil(opts, {})
     local delimiter = vim.nonnil(picker_opts.delimiter, codec.delimiter)
-    local path = bundled_script "get_rg_results"
+    local path = bundled_script("get_rg_results", "sh")
     if path == nil then
       return
     end
 
-    local config = {
-      flags = picker_opts.flags,
-      include = picker_opts.include,
-      exclude = picker_opts.exclude,
-      delimiter = delimiter,
-      fields = field_layouts.get_rg_results,
-    }
-    local reload = script_command { path = path, config = config, query = "{q}" }
+    local include_rg_result_pipe = (function()
+      if picker_opts.include == nil then
+        return ""
+      end
+      return (" | rg --regexp %s"):format(
+        vim.fn.shellescape(table.concat(picker_opts.include, "|"))
+      )
+    end)()
+
+    local exclude_rg_result_pipe = (function()
+      if picker_opts.exclude == nil then
+        return ""
+      end
+      return (" | rg --invert-match %s"):format(
+        vim.fn.shellescape(table.concat(picker_opts.exclude, "|"))
+      )
+    end)()
+
+    local reload = ("%s {q}%s%s || true"):format(
+      vim.fn.shellescape(path),
+      include_rg_result_pipe,
+      exclude_rg_result_pipe
+    )
+
     local start = "start:unbind(ctrl-r)"
     if picker_opts.bind_start ~= nil then
       start = start .. "+" .. picker_opts.bind_start
@@ -1019,11 +1038,12 @@ M.rg = function(opts)
       table.insert(options, "--query=" .. vim.fn.shellescape(query))
     end
     M.open {
-      source = script_command {
-        path = path,
-        config = config,
-        query = vim.fn.shellescape(query),
-      },
+      source = ("%s %s%s%s"):format(
+        vim.fn.shellescape(path),
+        vim.fn.shellescape(query),
+        include_rg_result_pipe,
+        exclude_rg_result_pipe
+      ),
       options = vim.list_extend(vim.list_extend({}, options), vim.nonnil(picker_opts.options, {})),
       delimiter = delimiter,
       height = vim.nonnil(picker_opts.height, 1),
